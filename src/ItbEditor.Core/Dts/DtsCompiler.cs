@@ -28,6 +28,7 @@ public static class DtsCompiler
     public static DtsCompileResult Compile(string source, string? filePath = null, DtsCompileOptions? options = null)
     {
         options ??= new DtsCompileOptions();
+        source = DtsPreprocessor.StripBom(source);
         var diags = new List<DtsDiagnostic>();
         string text;
         SourceMap map;
@@ -676,13 +677,13 @@ public static class DtsCompiler
                 Error(sp, $"/incbin/: cannot open file '{name}'");
                 return [];
             }
-            if (offset > data.Length)
+            if (offset < 0 || offset > data.Length)
             {
-                Error(sp, $"/incbin/: offset {offset} is beyond the end of '{name}'");
+                Error(sp, $"/incbin/: offset {(ulong)offset} is beyond the end of '{name}'");
                 return [];
             }
             if (length < 0) length = data.Length - offset;
-            if (offset + length > data.Length)
+            if (length > data.Length - offset)
             {
                 Error(sp, $"/incbin/: '{name}' is shorter than requested ({offset}+{length} > {data.Length})");
                 length = data.Length - offset;
@@ -938,15 +939,23 @@ public static class DtsCompiler
                 reg.Value.Count == 1 && reg.Value[0] is BytesSeg { Data.Length: 4 } regBytes)
                 bootCpu = BigEndian.ReadU32(regBytes.Data, 0);
 
-            // duplicate label check
-            var labelOwners = new Dictionary<string, DNode>();
-            foreach (var n in PreOrder(_root))
-                foreach (var l in n.Labels)
+            // duplicate label check (node and property labels share one namespace)
+            var labelOwners = new Dictionary<string, (object Owner, string Where)>();
+            void CheckLabel(string l, object owner, string where, int pos)
+            {
+                if (labelOwners.TryGetValue(l, out var other))
                 {
-                    if (labelOwners.TryGetValue(l, out var other) && other != n)
-                        Error(n.Pos, $"Duplicate label '{l}' on {n.FullPath} and {other.FullPath}");
-                    else labelOwners[l] = n;
+                    if (!ReferenceEquals(other.Owner, owner))
+                        Error(pos, $"Duplicate label '{l}' on {where} and {other.Where}");
                 }
+                else labelOwners[l] = (owner, where);
+            }
+            foreach (var n in PreOrder(_root))
+            {
+                foreach (var l in n.Labels) CheckLabel(l, n, n.FullPath, n.Pos);
+                foreach (var p in n.LiveProps)
+                    foreach (var l in p.Labels) CheckLabel(l, p, $"property '{p.Name}' in {n.FullPath}", p.Pos);
+            }
 
             // explicit phandles
             foreach (var n in PreOrder(_root))
@@ -974,7 +983,12 @@ public static class DtsCompiler
                         var target = Lookup(r.Ref);
                         if (target == null)
                         {
-                            if (IsPlugin)
+                            if (IsPlugin && r.Ref.StartsWith('/'))
+                            {
+                                // __fixups__ entries are keyed by label; a path cannot be resolved by the loader
+                                Error(r.Pos, $"Can't generate fixup for reference to path &{{{r.Ref}}}");
+                            }
+                            else if (IsPlugin)
                             {
                                 unresolved = true;
                                 r.Resolved = false;

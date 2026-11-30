@@ -67,7 +67,7 @@ public sealed partial class DtsPreprocessor
             return;
         }
 
-        var physical = StripComments(text.Replace("\r\n", "\n").Replace('\r', '\n')).Split('\n');
+        var physical = StripComments(StripBom(text).Replace("\r\n", "\n").Replace('\r', '\n')).Split('\n');
         var conds = new Stack<CondState>();
         bool Active() => conds.Count == 0 || conds.Peek().Active;
 
@@ -378,6 +378,9 @@ public sealed partial class DtsPreprocessor
     [GeneratedRegex(@"(?<![0-9A-Za-z_'])[A-Za-z_][A-Za-z0-9_]*")]
     private static partial Regex IdentRegex();
 
+    /// <summary>Removes a leading UTF-8 byte order mark (e.g. files saved by Windows Notepad).</summary>
+    public static string StripBom(string s) => s.Length > 0 && s[0] == '﻿' ? s[1..] : s;
+
     /// <summary>Removes // and /* */ comments while keeping line structure and string literals intact.</summary>
     public static string StripComments(string s)
     {
@@ -561,7 +564,8 @@ public sealed partial class DtsPreprocessor
                 result.Append(body, start, i - start);
                 continue;
             }
-            if (c == '#' && !(i + 1 < body.Length && body[i + 1] == '#'))
+            // '#' stringizes, but neither half of a '##' paste operator does
+            if (c == '#' && !(i + 1 < body.Length && body[i + 1] == '#') && !(i > 0 && body[i - 1] == '#'))
             {
                 // stringize
                 int j = i + 1;

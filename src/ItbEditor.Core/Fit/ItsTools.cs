@@ -54,6 +54,24 @@ public static class ItsExporter
         return Sanitize(image.Name) + ext;
     }
 
+    /// <summary>
+    /// Like <see cref="SuggestFileName"/>, but never returns a name already in <paramref name="used"/>
+    /// (different node names can sanitize to the same file name, e.g. "kernel@1" and "kernel_1").
+    /// The returned name is added to the set.
+    /// </summary>
+    public static string SuggestUniqueFileName(FdtNode image, ISet<string> used)
+    {
+        var name = SuggestFileName(image);
+        if (used.Add(name)) return name;
+        int dot = name.IndexOf('.');
+        string stem = dot < 0 ? name : name[..dot], ext = dot < 0 ? "" : name[dot..];
+        for (int i = 2; ; i++)
+        {
+            var candidate = $"{stem}-{i}{ext}";
+            if (used.Add(candidate)) return candidate;
+        }
+    }
+
     public static string Sanitize(string name)
     {
         var invalid = Path.GetInvalidFileNameChars().Concat(['@', ' ', ':']).ToHashSet();
@@ -73,9 +91,10 @@ public static class ItsExporter
         Directory.CreateDirectory(dataDir);
 
         var written = new List<string>();
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var text = BuildIts(fit, options, (img, data) =>
         {
-            var name = SuggestFileName(img);
+            var name = SuggestUniqueFileName(img, usedNames);
             var full = Path.Combine(dataDir, name);
             File.WriteAllBytes(full, data);
             written.Add(full);
