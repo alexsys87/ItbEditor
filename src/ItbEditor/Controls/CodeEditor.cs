@@ -552,8 +552,10 @@ public sealed class CodeEditor : Border
             var tb = owner.Editor;
             var text = tb.Text;
             if (text.Length == 0 || !tb.IsLoaded) return;
+            int lineCount = tb.LineCount;
+            if (lineCount <= 0) return;
             int first = tb.GetFirstVisibleLineIndex();
-            int last = tb.GetLastVisibleLineIndex();
+            int last = Math.Min(tb.GetLastVisibleLineIndex(), lineCount - 1);
             if (first < 0 || last < first) return;
 
             var states = owner.CommentStates;
@@ -628,8 +630,12 @@ public sealed class CodeEditor : Border
             var tb = owner.Editor;
             if (!tb.IsLoaded) return;
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-            int first = Math.Max(0, tb.GetFirstVisibleLineIndex());
-            int last = tb.GetLastVisibleLineIndex();
+            // LineCount is 0 until the TextBox has laid out its text (e.g. first time the tab is shown);
+            // querying line indexes before that throws ArgumentOutOfRangeException.
+            int lineCount = tb.LineCount;
+            if (lineCount <= 0) return;
+            int first = Math.Clamp(tb.GetFirstVisibleLineIndex(), 0, lineCount - 1);
+            int last = Math.Min(tb.GetLastVisibleLineIndex(), lineCount - 1);
             if (last < first) last = first;
             var typeface = new Typeface(tb.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             double ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip;
