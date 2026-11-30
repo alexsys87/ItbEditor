@@ -29,6 +29,15 @@ public sealed class AppSettings
         {
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+            // a hand-edited file may contain nulls; the rest of the app relies on non-null values
+            Current.IncludePaths ??= [];
+            Current.RecentFiles ??= [];
+            Current.Theme ??= "Dark";
+            Current.Language ??= "en";
+            Current.ExportDataDirectory ??= "";
+            Current.IncludePaths.RemoveAll(p => p == null);
+            Current.RecentFiles.RemoveAll(p => p == null);
+            if (!(Current.EditorFontSize is >= 8 and <= 32)) Current.EditorFontSize = 13;
         }
         catch
         {

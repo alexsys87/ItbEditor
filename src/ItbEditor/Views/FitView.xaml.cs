@@ -305,32 +305,41 @@ public partial class FitView : UserControl
     private void OnImageSelected(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
+        // committing pending edits reloads the lists and restores the previous selection,
+        // so remember what the user clicked first
+        var target = (ImagesList.SelectedItem as NodeListEntry)?.Node;
         CommitPendingEdits();
-        _currentImage = (ImagesList.SelectedItem as NodeListEntry)?.Node;
+        _currentImage = target;
+        _loading = true;
+        ImagesList.SelectedItem = FindEntry(ImagesList, target);
         if (_currentImage != null)
         {
             _currentConfig = null;
-            _loading = true;
             ConfigsList.SelectedItem = null;
-            _loading = false;
         }
+        _loading = false;
         ShowDetails();
     }
 
     private void OnConfigSelected(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
+        var target = (ConfigsList.SelectedItem as NodeListEntry)?.Node;
         CommitPendingEdits();
-        _currentConfig = (ConfigsList.SelectedItem as NodeListEntry)?.Node;
+        _currentConfig = target;
+        _loading = true;
+        ConfigsList.SelectedItem = FindEntry(ConfigsList, target);
         if (_currentConfig != null)
         {
             _currentImage = null;
-            _loading = true;
             ImagesList.SelectedItem = null;
-            _loading = false;
         }
+        _loading = false;
         ShowDetails();
     }
+
+    private static NodeListEntry? FindEntry(ListBox list, FdtNode? node) =>
+        node == null ? null : (list.ItemsSource as IEnumerable<NodeListEntry>)?.FirstOrDefault(x => x.Node == node);
 
     private void OnPanelChanged(object sender, TextChangedEventArgs e)
     {
@@ -395,6 +404,7 @@ public partial class FitView : UserControl
         if (fit == null) return;
         int n = fit.UpdateAllHashes();
         Modified();
+        if (_currentImage != null) RefreshHashGrid(_currentImage);
         OnVerifyHashes(sender, e);
         MainWindow.Instance?.SetStatus(Loc.F("Status.HashesUpdated", n));
     }

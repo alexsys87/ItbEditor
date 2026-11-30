@@ -135,7 +135,7 @@ public partial class DtsEditorView : UserControl
             }
             else
             {
-                SetText(Encoding.UTF8.GetString(bytes), path);
+                SetText(DtsPreprocessor.StripBom(Encoding.UTF8.GetString(bytes)), path);
                 MainWindow.Instance?.SetStatus(Loc.F("Status.Opened", path));
             }
             AppSettings.Current.AddRecent(path);
@@ -235,10 +235,17 @@ public partial class DtsEditorView : UserControl
         foreach (var d in diags) DiagList.Items.Add(new DiagnosticItem(d));
         DiagTitle.Text = summary;
         DiagPanel.Visibility = Visibility.Visible;
-        var current = _filePath != null ? Path.GetFullPath(_filePath) : null;
         Code.MarkErrorLines(diags
-            .Where(d => d.Severity == DtsSeverity.Error && (d.File == null || current == null || SamePath(d.File, current)))
+            .Where(d => d.Severity == DtsSeverity.Error && IsInCurrentDocument(d))
             .Select(d => d.Line));
+    }
+
+    /// <summary>True if the diagnostic points into the text shown in the editor (not into an included file).</summary>
+    private bool IsInCurrentDocument(DtsDiagnostic d)
+    {
+        // an untitled document is compiled without a file name, so its own diagnostics carry none
+        if (d.File == null) return true;
+        return _filePath != null && SamePath(d.File, _filePath);
     }
 
     private static bool SamePath(string a, string b)
@@ -266,7 +273,7 @@ public partial class DtsEditorView : UserControl
     {
         if (DiagList.SelectedItem is not DiagnosticItem item) return;
         var d = item.Diagnostic;
-        if (d.File != null && _filePath != null && !SamePath(d.File, _filePath))
+        if (!IsInCurrentDocument(d))
         {
             MainWindow.Instance?.SetStatus(Loc.F("Status.InOtherFile", d.File, d.Line));
             return;
@@ -275,10 +282,12 @@ public partial class DtsEditorView : UserControl
     }
 
     /// <summary>Shows ITS build errors coming from the main window.</summary>
-    public void ShowBuildErrors(string path, string text, IReadOnlyList<DtsDiagnostic> diags)
+    public async Task ShowBuildErrorsAsync(string path, string text, IReadOnlyList<DtsDiagnostic> diags)
     {
         if (_filePath == null || !SamePath(_filePath, path))
         {
+            // the editor holds another document: don't throw away its unsaved changes
+            if (!await ConfirmDiscardAsync()) return;
             Detach();
             SetText(text, path);
         }

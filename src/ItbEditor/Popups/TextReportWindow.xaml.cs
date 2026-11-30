@@ -15,12 +15,31 @@ public partial class TextReportWindow
         ReportBox.Text = text;
     }
 
-    private void OnCopy(object sender, RoutedEventArgs e) => Clipboard.SetText(ReportBox.Text);
+    private async void OnCopy(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(ReportBox.Text);
+        }
+        catch (Exception ex)
+        {
+            // the clipboard can be locked by another process
+            await Dialogs.ErrorAsync(ex);
+        }
+    }
 
-    private void OnSave(object sender, RoutedEventArgs e)
+    private async void OnSave(object sender, RoutedEventArgs e)
     {
         var path = Dialogs.SaveFile("Common.SaveAs", "report.txt", "Filter.Text", Dialogs.AllFilter);
-        if (path != null) File.WriteAllText(path, ReportBox.Text);
+        if (path == null) return;
+        try
+        {
+            File.WriteAllText(path, ReportBox.Text);
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex);
+        }
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();

@@ -82,7 +82,7 @@ public partial class AddImageDialog
         else if (lower.Contains("cpio") || lower.Contains("initrd") || lower.Contains("ramdisk") || lower.Contains("rootfs")) type = "ramdisk";
         else if (lower.Contains("bl31") || lower.Contains("atf")) type = "firmware";
         else if (lower.Contains("tee") || lower.Contains("optee")) type = "tee";
-        else if (ext is ".bit" or ".bin" && lower.Contains("fpga")) type = "fpga";
+        else if (ext is ".bit" || (ext is ".bin" && lower.Contains("fpga"))) type = "fpga";
         else if (lower.Contains("u-boot") || lower.Contains("uboot")) type = "firmware";
 
         TypeCombo.Text = type;

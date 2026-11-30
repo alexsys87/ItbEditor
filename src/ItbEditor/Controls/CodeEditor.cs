@@ -567,6 +567,7 @@ public sealed class CodeEditor : Border
             {
                 int start = tb.GetCharacterIndexFromLineIndex(line);
                 if (start < 0) continue;
+                if (start > text.Length) break; // layout lags behind a text change; the next pass redraws
                 int len = tb.GetLineLength(line);
                 if (start + len > text.Length) len = text.Length - start;
                 var lineText = text.Substring(start, Math.Max(0, len)).TrimEnd('\r', '\n');
