@@ -1,0 +1,351 @@
+<UserControl
+    x:Class="ItbEditor.Views.FitView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <!-- No document -->
+        <StackPanel x:Name="EmptyState" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ui:SymbolIcon HorizontalAlignment="Center" FontSize="64" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Symbol="BoxMultiple24" />
+            <TextBlock Margin="0,12,0,6" HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Text="{DynamicResource Fit.EmptyTitle}" />
+            <TextBlock HorizontalAlignment="Center" Style="{StaticResource HintText}" FontSize="13" TextAlignment="Center" Text="{DynamicResource Fit.EmptyHint}" />
+            <WrapPanel Margin="0,18,0,0" HorizontalAlignment="Center">
+                <ui:Button Click="OnEmptyOpen" Content="{DynamicResource Cmd.Open}" Icon="{ui:SymbolIcon FolderOpen24}" Style="{StaticResource AccentButton}" />
+                <ui:Button Click="OnEmptyNew" Content="{DynamicResource Cmd.New}" Icon="{ui:SymbolIcon DocumentAdd24}" Style="{StaticResource SmallButton}" />
+                <ui:Button Click="OnEmptyBuild" Content="{DynamicResource Cmd.BuildIts}" Icon="{ui:SymbolIcon BoxMultiple24}" Style="{StaticResource SmallButton}" />
+            </WrapPanel>
+        </StackPanel>
+
+        <!-- DTB without /images -->
+        <StackPanel x:Name="NotFitState" MaxWidth="620" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+            <ui:InfoBar IsClosable="False" IsOpen="True" Message="{DynamicResource Fit.NotFitMessage}" Severity="Informational" Title="{DynamicResource Fit.NotFitTitle}" />
+            <WrapPanel Margin="0,12,0,0" HorizontalAlignment="Center">
+                <ui:Button Click="OnShowTree" Content="{DynamicResource Nav.Tree}" Icon="{ui:SymbolIcon TextBulletListTree24}" Style="{StaticResource AccentButton}" />
+                <ui:Button Click="OnDecompileWholeTree" Content="{DynamicResource Fit.OpenAsDts}" Icon="{ui:SymbolIcon Code24}" Style="{StaticResource SmallButton}" />
+            </WrapPanel>
+        </StackPanel>
+
+        <Grid x:Name="EditorRoot" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="350" MinWidth="260" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: images and configurations -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="2*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource SectionTitle}" Margin="2,0,0,0" Text="{DynamicResource Fit.Images}" />
+                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                            <ui:Button Click="OnAddImage" Icon="{ui:SymbolIcon Add24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Fit.AddImage}" />
+                            <ui:Button x:Name="RemoveImageButton" Click="OnRemoveImage" Icon="{ui:SymbolIcon Delete24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Fit.RemoveImage}" />
+                            <ui:Button x:Name="ImageUpButton" Click="OnImageUp" Icon="{ui:SymbolIcon ArrowUp24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Common.MoveUp}" />
+                            <ui:Button x:Name="ImageDownButton" Click="OnImageDown" Icon="{ui:SymbolIcon ArrowDown24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Common.MoveDown}" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ListBox x:Name="ImagesList" Grid.Row="1" SelectionChanged="OnImageSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,2">
+                                    <TextBlock FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <DockPanel Grid.Row="2" Margin="0,10,0,6">
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource SectionTitle}" Margin="2,0,0,0" Text="{DynamicResource Fit.Configurations}" />
+                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                            <ui:Button Click="OnAddConfig" Icon="{ui:SymbolIcon Add24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Fit.AddConfig}" />
+                            <ui:Button x:Name="RemoveConfigButton" Click="OnRemoveConfig" Icon="{ui:SymbolIcon Delete24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Fit.RemoveConfig}" />
+                            <ui:Button x:Name="DefaultConfigButton" Click="OnSetDefaultConfig" Icon="{ui:SymbolIcon Star24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Fit.SetDefault}" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ListBox x:Name="ConfigsList" Grid.Row="3" SelectionChanged="OnConfigSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,2">
+                                    <TextBlock FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Expander Grid.Row="4" Margin="0,10,0,0" Header="{DynamicResource Fit.SaveOptions}">
+                        <StackPanel Margin="0,6,0,0">
+                            <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.DataLayout}" />
+                            <ComboBox x:Name="LayoutCombo" SelectionChanged="OnLayoutChanged">
+                                <ComboBoxItem Content="{DynamicResource Fit.LayoutEmbedded}" />
+                                <ComboBoxItem Content="{DynamicResource Fit.LayoutExternal}" />
+                                <ComboBoxItem Content="{DynamicResource Fit.LayoutAbsolute}" />
+                            </ComboBox>
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.BlockAlign}" />
+                                    <ui:TextBox x:Name="AlignBox" PlaceholderText="auto" TextChanged="OnSaveOptionText" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Position}" />
+                                    <ui:TextBox x:Name="PositionBox" PlaceholderText="0x0" TextChanged="OnSaveOptionText" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Margin="0,6,0,0" Style="{StaticResource HintText}" Text="{DynamicResource Fit.LayoutHint}" />
+                        </StackPanel>
+                    </Expander>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
+
+            <!-- Right: details -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,12">
+
+                    <!-- Overview -->
+                    <StackPanel x:Name="OverviewPanel">
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Fit.Overview}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Description}" />
+                                    <ui:TextBox x:Name="FitDescBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="#address-cells" />
+                                    <ComboBox x:Name="AddrCellsCombo" Grid.Row="1" Grid.Column="1" Width="120" Margin="0,0,0,6" HorizontalAlignment="Left">
+                                        <ComboBoxItem Content="1" />
+                                        <ComboBoxItem Content="2" />
+                                    </ComboBox>
+                                    <TextBlock x:Name="OverviewInfo" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,6,0,0" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </Grid>
+                                <WrapPanel Margin="0,12,0,0">
+                                    <ui:Button Click="OnApplyOverview" Content="{DynamicResource Common.Apply}" Icon="{ui:SymbolIcon Checkmark24}" Style="{StaticResource AccentButton}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Fit.Integrity}" />
+                                <WrapPanel>
+                                    <ui:Button Click="OnVerifyHashes" Content="{DynamicResource Fit.VerifyHashes}" Icon="{ui:SymbolIcon ShieldCheckmark24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnUpdateAllHashes" Content="{DynamicResource Fit.UpdateHashes}" Icon="{ui:SymbolIcon ArrowSync24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button x:Name="RemoveSignaturesButton" Click="OnRemoveSignatures" Content="{DynamicResource Fit.RemoveSignatures}" Icon="{ui:SymbolIcon ShieldDismiss24}" Style="{StaticResource SmallButton}" />
+                                </WrapPanel>
+                                <ui:InfoBar x:Name="BrokenRefsBar" Margin="0,6,0,0" IsClosable="False" IsOpen="False" Severity="Warning" Title="{DynamicResource Fit.BrokenRefs}" />
+                                <ui:InfoBar x:Name="SignatureBar" Margin="0,6,0,0" IsClosable="False" IsOpen="False" Message="{DynamicResource Fit.SignaturesNote}" Severity="Informational" Title="{DynamicResource Fit.Signatures}" />
+                                <DataGrid
+                                    x:Name="VerifyGrid"
+                                    Margin="0,8,0,0"
+                                    AutoGenerateColumns="False"
+                                    CanUserAddRows="False"
+                                    HeadersVisibility="Column"
+                                    IsReadOnly="True"
+                                    MaxHeight="320"
+                                    Visibility="Collapsed">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Binding="{Binding Image}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColImage}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Binding="{Binding Node}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColNode}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Binding="{Binding Algo}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColAlgo}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Binding="{Binding Status}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColStatus}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Width="*" Binding="{Binding Value}" FontFamily="{StaticResource CodeFont}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColValue}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Margin="4,0" Style="{StaticResource HintText}" Text="{DynamicResource Fit.OverviewHint}" />
+                    </StackPanel>
+
+                    <!-- Image details -->
+                    <StackPanel x:Name="ImagePanel" Visibility="Collapsed">
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Fit.ImageProperties}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.NodeName}" />
+                                    <ui:TextBox x:Name="ImgName" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" TextChanged="OnPanelChanged" />
+                                    <TextBlock Grid.Row="0" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Type}" />
+                                    <ComboBox x:Name="ImgType" Grid.Row="0" Grid.Column="4" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Description}" />
+                                    <ui:TextBox x:Name="ImgDesc" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,0,0,8" TextChanged="OnPanelChanged" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Arch}" />
+                                    <ComboBox x:Name="ImgArch" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+                                    <TextBlock Grid.Row="2" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Os}" />
+                                    <ComboBox x:Name="ImgOs" Grid.Row="2" Grid.Column="4" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Compression}" />
+                                    <ComboBox x:Name="ImgComp" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+                                    <TextBlock Grid.Row="3" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Load}" />
+                                    <ui:TextBox x:Name="ImgLoad" Grid.Row="3" Grid.Column="4" Margin="0,0,0,8" FontFamily="{StaticResource CodeFont}" PlaceholderText="0x80000" TextChanged="OnPanelChanged" />
+
+                                    <TextBlock Grid.Row="4" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Entry}" />
+                                    <ui:TextBox x:Name="ImgEntry" Grid.Row="4" Grid.Column="4" Margin="0,0,0,8" FontFamily="{StaticResource CodeFont}" PlaceholderText="0x80000" TextChanged="OnPanelChanged" />
+                                </Grid>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <ui:Button x:Name="ApplyImageButton" Click="OnApplyImage" Content="{DynamicResource Common.Apply}" Icon="{ui:SymbolIcon Checkmark24}" Style="{StaticResource AccentButton}" />
+                                    <ui:Button Click="OnRevertPanel" Content="{DynamicResource Common.Revert}" Icon="{ui:SymbolIcon ArrowUndo24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnShowInTree" Content="{DynamicResource Fit.ShowInTree}" Icon="{ui:SymbolIcon TextBulletListTree24}" Style="{StaticResource SmallButton}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Fit.Data}" />
+                                <TextBlock x:Name="DataInfo" Margin="0,0,0,10" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                <WrapPanel>
+                                    <ui:Button Click="OnExtractRaw" Content="{DynamicResource Fit.Extract}" Icon="{ui:SymbolIcon ArrowDownload24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button x:Name="ExtractDecompressedButton" Click="OnExtractDecompressed" Content="{DynamicResource Fit.ExtractDecompressed}" Icon="{ui:SymbolIcon DocumentArrowDown24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnReplaceRaw" Content="{DynamicResource Fit.Replace}" Icon="{ui:SymbolIcon ArrowUpload24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button x:Name="ReplaceCompressButton" Click="OnReplaceCompress" Content="{DynamicResource Fit.ReplaceCompress}" Icon="{ui:SymbolIcon ArrowUpload24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnHexView" Content="{DynamicResource Fit.HexView}" Icon="{ui:SymbolIcon DocumentSearch24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button x:Name="EditDtbButton" Click="OnEditDtb" Content="{DynamicResource Fit.EditDtb}" Icon="{ui:SymbolIcon Code24}" Style="{StaticResource AccentButton}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Fit.Hashes}" />
+                                <DataGrid
+                                    x:Name="HashesGrid"
+                                    AutoGenerateColumns="False"
+                                    CanUserAddRows="False"
+                                    HeadersVisibility="Column"
+                                    IsReadOnly="True"
+                                    MaxHeight="260"
+                                    SelectionMode="Single">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Binding="{Binding Node}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColNode}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Binding="{Binding Algo}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColAlgo}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Binding="{Binding Status}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColStatus}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Width="*" Binding="{Binding Value}" FontFamily="{StaticResource CodeFont}">
+                                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Fit.ColValue}" /></DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <ComboBox x:Name="NewHashAlgo" Width="150" Margin="0,0,6,6" />
+                                    <ui:Button Click="OnAddHash" Content="{DynamicResource Fit.AddHash}" Icon="{ui:SymbolIcon Add24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnRemoveHash" Content="{DynamicResource Fit.RemoveHash}" Icon="{ui:SymbolIcon Delete24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnUpdateImageHashes" Content="{DynamicResource Fit.Recompute}" Icon="{ui:SymbolIcon ArrowSync24}" Style="{StaticResource SmallButton}" />
+                                </WrapPanel>
+                                <TextBlock x:Name="SignatureInfo" Margin="0,4,0,0" Style="{StaticResource HintText}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Configuration details -->
+                    <StackPanel x:Name="ConfigPanel" Visibility="Collapsed">
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Fit.ConfigProperties}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.NodeName}" />
+                                    <ui:TextBox x:Name="CfgName" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" TextChanged="OnPanelChanged" />
+                                    <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Description}" />
+                                    <ui:TextBox x:Name="CfgDesc" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" TextChanged="OnPanelChanged" />
+                                    <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="kernel" />
+                                    <ComboBox x:Name="CfgKernel" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+                                    <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="fdt" />
+                                    <ComboBox x:Name="CfgFdt" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+                                    <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="ramdisk" />
+                                    <ComboBox x:Name="CfgRamdisk" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+                                    <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="loadables" />
+                                    <ui:TextBox x:Name="CfgLoadables" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" PlaceholderText="atf-1, tee-1" TextChanged="OnPanelChanged" />
+                                    <TextBlock Grid.Row="6" Style="{StaticResource FieldLabel}" Text="firmware" />
+                                    <ComboBox x:Name="CfgFirmware" Grid.Row="6" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+                                    <TextBlock Grid.Row="7" Style="{StaticResource FieldLabel}" Text="fpga" />
+                                    <ComboBox x:Name="CfgFpga" Grid.Row="7" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnPanelSelection" />
+                                    <TextBlock Grid.Row="8" Style="{StaticResource FieldLabel}" Text="compatible" />
+                                    <ui:TextBox x:Name="CfgCompatible" Grid.Row="8" Grid.Column="1" Margin="0,0,0,8" PlaceholderText="vendor,board" TextChanged="OnPanelChanged" />
+                                    <CheckBox x:Name="CfgDefault" Grid.Row="9" Grid.Column="1" Content="{DynamicResource Fit.IsDefault}" Click="OnPanelClick" />
+                                </Grid>
+                                <TextBlock Margin="0,6,0,0" Style="{StaticResource HintText}" Text="{DynamicResource Fit.ConfigHint}" />
+                                <WrapPanel Margin="0,10,0,0">
+                                    <ui:Button Click="OnApplyConfig" Content="{DynamicResource Common.Apply}" Icon="{ui:SymbolIcon Checkmark24}" Style="{StaticResource AccentButton}" />
+                                    <ui:Button Click="OnRevertPanel" Content="{DynamicResource Common.Revert}" Icon="{ui:SymbolIcon ArrowUndo24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnShowInTree" Content="{DynamicResource Fit.ShowInTree}" Icon="{ui:SymbolIcon TextBulletListTree24}" Style="{StaticResource SmallButton}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

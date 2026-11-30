@@ -1,0 +1,74 @@
+<ui:FluentWindow
+    x:Class="ItbEditor.Popups.AddImageDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="{DynamicResource Add.Title}"
+    Width="640"
+    ExtendsContentIntoTitleBar="True"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    SizeToContent="Height"
+    WindowBackdropType="Mica"
+    WindowStartupLocation="CenterOwner">
+    <StackPanel>
+        <ui:TitleBar Title="{DynamicResource Add.Title}" ShowMaximize="False" ShowMinimize="False" />
+        <Grid Margin="20,4,20,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Add.File}" />
+            <DockPanel Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,0,0,8">
+                <ui:Button DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowse" Content="{DynamicResource Common.Browse}" Icon="{ui:SymbolIcon FolderOpen24}" />
+                <ui:TextBox x:Name="FileBox" IsReadOnly="True" />
+            </DockPanel>
+            <TextBlock x:Name="FileInfoText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,0,0,8" Style="{StaticResource HintText}" />
+
+            <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.NodeName}" />
+            <ui:TextBox x:Name="NameBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" />
+            <TextBlock Grid.Row="2" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Type}" />
+            <ComboBox x:Name="TypeCombo" Grid.Row="2" Grid.Column="4" Margin="0,0,0,8" IsEditable="True" SelectionChanged="OnTypeChanged" />
+
+            <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Description}" />
+            <ui:TextBox x:Name="DescBox" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,0,0,8" />
+
+            <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Arch}" />
+            <ComboBox x:Name="ArchCombo" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" />
+            <TextBlock Grid.Row="4" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Os}" />
+            <ComboBox x:Name="OsCombo" Grid.Row="4" Grid.Column="4" Margin="0,0,0,8" IsEditable="True" />
+
+            <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Compression}" />
+            <ComboBox x:Name="CompCombo" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" IsEditable="True" />
+            <CheckBox x:Name="GzipCheck" Grid.Row="5" Grid.Column="3" Grid.ColumnSpan="2" Margin="0,0,0,8" Click="OnGzipToggled" Content="{DynamicResource Add.GzipNow}" />
+
+            <TextBlock Grid.Row="6" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Load}" />
+            <ui:TextBox x:Name="LoadBox" Grid.Row="6" Grid.Column="1" Margin="0,0,0,8" FontFamily="{StaticResource CodeFont}" PlaceholderText="0x80000" />
+            <TextBlock Grid.Row="6" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Entry}" />
+            <ui:TextBox x:Name="EntryBox" Grid.Row="6" Grid.Column="4" Margin="0,0,0,8" FontFamily="{StaticResource CodeFont}" PlaceholderText="0x80000" />
+
+            <TextBlock Grid.Row="7" Style="{StaticResource FieldLabel}" Text="{DynamicResource Fit.Hashes}" />
+            <WrapPanel x:Name="HashPanel" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,4,0,8" />
+        </Grid>
+        <CheckBox x:Name="AttachCheck" Margin="20,4,20,0" Content="{DynamicResource Add.Attach}" IsChecked="True" />
+        <StackPanel Margin="20,16,20,20" HorizontalAlignment="Right" Orientation="Horizontal">
+            <ui:Button Width="120" Margin="0,0,8,0" Appearance="Primary" Click="OnOk" Content="{DynamicResource Common.Add}" IsDefault="True" />
+            <ui:Button Width="120" Click="OnCancel" Content="{DynamicResource Common.Cancel}" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>

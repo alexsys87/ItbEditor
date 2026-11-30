@@ -1,0 +1,86 @@
+<UserControl
+    x:Class="ItbEditor.Views.SettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="820" Margin="0,0,8,16" HorizontalAlignment="Left">
+            <TextBlock Margin="2,0,0,12" FontSize="24" FontWeight="SemiBold" Text="{DynamicResource Nav.Settings}" />
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Set.Appearance}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Set.Theme}" />
+                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,10" Orientation="Horizontal">
+                            <RadioButton x:Name="LightRadio" Margin="0,0,16,0" Checked="OnThemeChecked" Content="{DynamicResource Set.ThemeLight}" GroupName="theme" />
+                            <RadioButton x:Name="DarkRadio" Checked="OnThemeChecked" Content="{DynamicResource Set.ThemeDark}" GroupName="theme" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="{DynamicResource Set.Language}" />
+                        <ComboBox x:Name="LanguageCombo" Grid.Row="1" Grid.Column="1" Width="220" HorizontalAlignment="Left" SelectionChanged="OnLanguageChanged" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Set.Editor}" />
+                    <ui:ToggleSwitch x:Name="HighlightSwitch" Margin="0,0,0,10" Click="OnEditorOptionChanged" Content="{DynamicResource Set.Highlighting}" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{DynamicResource Set.FontSize}" />
+                        <Slider x:Name="FontSlider" Width="220" IsSnapToTickEnabled="True" Maximum="24" Minimum="9" TickFrequency="1" ValueChanged="OnFontSliderChanged" />
+                        <TextBlock x:Name="FontSizeText" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Set.Compiler}" />
+                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{DynamicResource Set.IncludePaths}" />
+                    <TextBox
+                        x:Name="IncludePathsBox"
+                        Height="90"
+                        AcceptsReturn="True"
+                        FontFamily="{StaticResource CodeFont}"
+                        LostFocus="OnIncludePathsChanged"
+                        VerticalScrollBarVisibility="Auto" />
+                    <WrapPanel Margin="0,6,0,0">
+                        <ui:Button Click="OnAddIncludePath" Content="{DynamicResource Set.AddFolder}" Icon="{ui:SymbolIcon FolderAdd24}" Style="{StaticResource SmallButton}" />
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource HintText}" Text="{DynamicResource Set.IncludeHint}" />
+                    <CheckBox x:Name="SymbolsCheck" Margin="0,10,0,0" Click="OnCompilerOptionChanged" Content="{DynamicResource Set.Symbols}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Set.FitSection}" />
+                    <CheckBox x:Name="TimestampCheck" Margin="0,0,0,6" Click="OnFitOptionChanged" Content="{DynamicResource Set.UpdateTimestamp}" />
+                    <CheckBox x:Name="HashesCheck" Margin="0,0,0,6" Click="OnFitOptionChanged" Content="{DynamicResource Set.UpdateHashes}" />
+                    <CheckBox x:Name="StripCheck" Margin="0,0,0,10" Click="OnFitOptionChanged" Content="{DynamicResource Set.StripGenerated}" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{DynamicResource Set.DataDir}" />
+                        <ui:TextBox x:Name="DataDirBox" Width="220" LostFocus="OnDataDirChanged" PlaceholderText="data" />
+                    </StackPanel>
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource HintText}" Text="{DynamicResource Set.DataDirHint}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Set.About}" />
+                    <TextBlock x:Name="AboutText" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

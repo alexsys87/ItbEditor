@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ItbEditor.Core</RootNamespace>
+    <AssemblyName>ItbEditor.Core</AssemblyName>
+    <Version>1.0.0</Version>
+    <Description>Pure C# implementation of FDT/DTB, DTS compiler/decompiler, U-Boot FIT (ITB/UB) and legacy uImage handling.</Description>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,87 @@
+<UserControl
+    x:Class="ItbEditor.Views.DtsEditorView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:ItbEditor.Controls"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <Border Grid.Row="0" Margin="0,0,0,6" Padding="4" Style="{StaticResource CardBorder}">
+            <WrapPanel>
+                <ui:Button Click="OnNew" Icon="{ui:SymbolIcon DocumentAdd24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.New}" />
+                <ui:Button Click="OnOpen" Icon="{ui:SymbolIcon FolderOpen24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.Open}" />
+                <ui:Button Click="OnSave" Icon="{ui:SymbolIcon Save24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.Save}" />
+                <ui:Button Click="OnSaveAs" Icon="{ui:SymbolIcon SaveEdit24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.SaveAs}" />
+                <Border Style="{StaticResource ToolSeparator}" />
+                <ui:Button Click="OnCompile" Content="{DynamicResource Dts.Check}" Icon="{ui:SymbolIcon CheckmarkCircle24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.CheckTip}" />
+                <ui:Button Click="OnCompileToDtb" Content="{DynamicResource Dts.CompileDtb}" Icon="{ui:SymbolIcon Play24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.CompileDtbTip}" />
+                <ui:Button Click="OnBuildItb" Content="{DynamicResource Dts.BuildItb}" Icon="{ui:SymbolIcon BoxMultiple24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.BuildItbTip}" />
+                <ui:Button Click="OnDecompile" Content="{DynamicResource Dts.Decompile}" Icon="{ui:SymbolIcon ArrowRepeatAll24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.DecompileTip}" />
+                <Border Style="{StaticResource ToolSeparator}" />
+                <ui:Button Click="OnShowFind" Icon="{ui:SymbolIcon Search24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FindTip}" />
+                <ui:Button Click="OnGoToLine" Icon="{ui:SymbolIcon TextNumberListLtr24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.GoToLineTip}" />
+                <ui:Button Click="OnFontSmaller" Icon="{ui:SymbolIcon ZoomOut24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FontSmaller}" />
+                <ui:Button Click="OnFontLarger" Icon="{ui:SymbolIcon ZoomIn24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FontLarger}" />
+                <CheckBox x:Name="SymbolsCheck" Margin="10,0,0,0" VerticalAlignment="Center" Content="-@ __symbols__" Click="OnSymbolsToggled" ToolTip="{DynamicResource Dts.SymbolsTip}" />
+            </WrapPanel>
+        </Border>
+
+        <!-- Embedded DTB banner -->
+        <Border x:Name="EmbeddedBanner" Grid.Row="1" Margin="0,0,0,6" Padding="12,8" Style="{StaticResource CardBorder}" Visibility="Collapsed">
+            <DockPanel>
+                <ui:SymbolIcon DockPanel.Dock="Left" Margin="0,0,10,0" FontSize="20" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Symbol="Link24" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <ui:Button Margin="6,0,0,0" Click="OnApplyEmbedded" Content="{DynamicResource Dts.ApplyToImage}" Icon="{ui:SymbolIcon ArrowImport24}" Style="{StaticResource AccentButton}" />
+                    <ui:Button Margin="0,0,0,6" Click="OnDetach" Content="{DynamicResource Dts.Detach}" Icon="{ui:SymbolIcon LinkDismiss24}" Style="{StaticResource SmallButton}" />
+                </StackPanel>
+                <TextBlock x:Name="EmbeddedText" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
+
+        <!-- Find / replace -->
+        <Border x:Name="FindBar" Grid.Row="2" Margin="0,0,0,6" Padding="8" Style="{StaticResource CardBorder}" Visibility="Collapsed">
+            <WrapPanel>
+                <ui:TextBox x:Name="FindBox" Width="220" Margin="0,0,6,0" PlaceholderText="{DynamicResource Dts.FindPlaceholder}" KeyDown="OnFindKeyDown" />
+                <ui:TextBox x:Name="ReplaceBox" Width="220" Margin="0,0,6,0" PlaceholderText="{DynamicResource Dts.ReplacePlaceholder}" />
+                <ui:Button Click="OnFindPrev" Icon="{ui:SymbolIcon ArrowUp24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FindPrev}" />
+                <ui:Button Click="OnFindNext" Icon="{ui:SymbolIcon ArrowDown24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FindNext}" />
+                <ui:Button Click="OnReplace" Content="{DynamicResource Dts.Replace}" Style="{StaticResource ToolButton}" />
+                <ui:Button Click="OnReplaceAll" Content="{DynamicResource Dts.ReplaceAll}" Style="{StaticResource ToolButton}" />
+                <CheckBox x:Name="MatchCaseCheck" Margin="8,0" VerticalAlignment="Center" Content="{DynamicResource Dts.MatchCase}" />
+                <ui:Button Click="OnCloseFind" Icon="{ui:SymbolIcon Dismiss24}" Style="{StaticResource ToolButton}" />
+            </WrapPanel>
+        </Border>
+
+        <controls:CodeEditor x:Name="Code" Grid.Row="3" />
+
+        <!-- Diagnostics -->
+        <Border x:Name="DiagPanel" Grid.Row="4" Margin="0,6,0,0" Padding="8" Style="{StaticResource CardBorder}" Visibility="Collapsed">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <ui:Button DockPanel.Dock="Right" Click="OnCloseDiagnostics" Icon="{ui:SymbolIcon Dismiss24}" Style="{StaticResource ToolButton}" />
+                    <TextBlock x:Name="DiagTitle" VerticalAlignment="Center" FontWeight="SemiBold" />
+                </DockPanel>
+                <ListBox x:Name="DiagList" MaxHeight="150" FontFamily="{StaticResource CodeFont}" MouseDoubleClick="OnDiagnosticActivated" />
+            </DockPanel>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="5" Margin="4,6,4,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="FileText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="CaretText" Grid.Column="1" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Grid>
+    </Grid>
+</UserControl>

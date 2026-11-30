@@ -1,0 +1,164 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using ItbEditor.Core.Fdt;
+using ItbEditor.Core.Fit;
+using ItbEditor.Core.Util;
+using ItbEditor.Services;
+
+namespace ItbEditor.Popups;
+
+/// <summary>Values collected by <see cref="AddImageDialog"/>.</summary>
+public sealed class NewImageSpec
+{
+    public required string Name { get; init; }
+    public required string Description { get; init; }
+    public required string Type { get; init; }
+    public required string Arch { get; init; }
+    public required string Os { get; init; }
+    public required string Compression { get; init; }
+    public required byte[] Data { get; init; }
+    public ulong? Load { get; init; }
+    public ulong? Entry { get; init; }
+    public required List<string> HashAlgorithms { get; init; }
+    public bool AddToDefaultConfig { get; init; }
+}
+
+public partial class AddImageDialog
+{
+    private readonly FitImage _fit;
+    private byte[]? _data;
+
+    public AddImageDialog(FitImage fit)
+    {
+        _fit = fit;
+        InitializeComponent();
+        foreach (var t in UbootTables.Type) TypeCombo.Items.Add(t.Name);
+        foreach (var a in UbootTables.Arch) ArchCombo.Items.Add(a.Name);
+        foreach (var o in UbootTables.Os) OsCombo.Items.Add(o.Name);
+        foreach (var c in UbootTables.Compression) CompCombo.Items.Add(c.Name);
+        foreach (var h in UbootTables.HashAlgorithms)
+            HashPanel.Children.Add(new CheckBox { Content = h, Tag = h, Margin = new Thickness(0, 0, 14, 4), IsChecked = h is "sha256" or "crc32" });
+
+        // sensible defaults taken from existing images
+        var first = fit.Images.FirstOrDefault();
+        ArchCombo.Text = first?.GetString("arch") ?? "arm64";
+        OsCombo.Text = "linux";
+        TypeCombo.Text = "kernel";
+        CompCombo.Text = "none";
+    }
+
+    public NewImageSpec? Result { get; private set; }
+
+    private void OnBrowse(object sender, RoutedEventArgs e)
+    {
+        var path = Dialogs.OpenFile("Dlg.PickPayload", Dialogs.AllFilter);
+        if (path == null) return;
+        try
+        {
+            _data = File.ReadAllBytes(path);
+            FileBox.Text = path;
+            GuessFromFile(path, _data);
+        }
+        catch (Exception ex)
+        {
+            FileInfoText.Text = ex.Message;
+        }
+    }
+
+    private void GuessFromFile(string path, byte[] data)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        string type = "kernel";
+        string comp = "none";
+        if (Compression.IsGzip(data)) comp = "gzip";
+        else if (ext is ".lzma") comp = "lzma";
+        else if (ext is ".lz4") comp = "lz4";
+        else if (ext is ".zst") comp = "zstd";
+        else if (ext is ".bz2") comp = "bzip2";
+
+        var lower = Path.GetFileName(path).ToLowerInvariant();
+        if (FdtBlob.HasMagic(data) || ext is ".dtb" or ".dtbo") type = "flat_dt";
+        else if (lower.Contains("cpio") || lower.Contains("initrd") || lower.Contains("ramdisk") || lower.Contains("rootfs")) type = "ramdisk";
+        else if (lower.Contains("bl31") || lower.Contains("atf")) type = "firmware";
+        else if (lower.Contains("tee") || lower.Contains("optee")) type = "tee";
+        else if (ext is ".bit" or ".bin" && lower.Contains("fpga")) type = "fpga";
+        else if (lower.Contains("u-boot") || lower.Contains("uboot")) type = "firmware";
+
+        TypeCombo.Text = type;
+        CompCombo.Text = comp;
+        GzipCheck.IsChecked = false;
+        GzipCheck.IsEnabled = comp == "none";
+
+        string prefix = type switch
+        {
+            "flat_dt" => "fdt",
+            "ramdisk" => "ramdisk",
+            _ => type.Replace('_', '-'),
+        };
+        int i = 1;
+        while (_fit.ImagesNode?.GetChild($"{prefix}-{i}") != null) i++;
+        NameBox.Text = $"{prefix}-{i}";
+        DescBox.Text = Path.GetFileName(path);
+        FileInfoText.Text = $"{Hex.Size(data.Length)}  •  CRC32 {Crc32.Compute(data):x8}";
+    }
+
+    private void OnTypeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TypeCombo.SelectedItem is "flat_dt")
+        {
+            OsCombo.Text = "";
+            LoadBox.Text = "";
+            EntryBox.Text = "";
+        }
+    }
+
+    private void OnGzipToggled(object sender, RoutedEventArgs e)
+    {
+        CompCombo.Text = GzipCheck.IsChecked == true ? "gzip" : "none";
+    }
+
+    private async void OnOk(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_data == null) throw new InvalidOperationException(Loc.T("Msg.ChooseFile"));
+            var name = NameBox.Text.Trim();
+            if (name.Length == 0) throw new InvalidOperationException(Loc.T("Msg.NameRequired"));
+            if (_fit.ImagesNode?.GetChild(name) != null) throw new InvalidOperationException(Loc.F("Msg.ImageExists", name));
+            ulong? load = null, entry = null;
+            if (!string.IsNullOrWhiteSpace(LoadBox.Text))
+            {
+                if (!Hex.TryParseNumber(LoadBox.Text, out var l)) throw new FormatException(Loc.F("Msg.BadNumber", "load", LoadBox.Text));
+                load = l;
+            }
+            if (!string.IsNullOrWhiteSpace(EntryBox.Text))
+            {
+                if (!Hex.TryParseNumber(EntryBox.Text, out var en)) throw new FormatException(Loc.F("Msg.BadNumber", "entry", EntryBox.Text));
+                entry = en;
+            }
+            var data = GzipCheck.IsChecked == true ? Compression.GzipCompress(_data) : _data;
+            Result = new NewImageSpec
+            {
+                Name = name,
+                Description = DescBox.Text,
+                Type = string.IsNullOrWhiteSpace(TypeCombo.Text) ? "kernel" : TypeCombo.Text.Trim(),
+                Arch = ArchCombo.Text.Trim(),
+                Os = OsCombo.Text.Trim(),
+                Compression = string.IsNullOrWhiteSpace(CompCombo.Text) ? "none" : CompCombo.Text.Trim(),
+                Data = data,
+                Load = load,
+                Entry = entry,
+                HashAlgorithms = HashPanel.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList(),
+                AddToDefaultConfig = AttachCheck.IsChecked == true,
+            };
+            DialogResult = true;
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex.Message);
+        }
+    }
+
+    private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
+}
