@@ -1,0 +1,44 @@
+/dts-v1/;
+/ {
+	model = "base board";
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	gpio: gpio-controller {
+		gpio-controller;
+		#gpio-cells = <2>;
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		uart0: serial@1000 {
+			reg = <0x1000 0x100>;
+			status = "disabled";
+
+			port {
+				base_ep: endpoint {
+					remote-endpoint = <&client_ep>;
+				};
+			};
+		};
+
+		i2c0: i2c@2000 {
+			reg = <0x2000 0x100>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+	};
+
+	client {
+		client_ep: endpoint {
+			remote-endpoint = <&base_ep>;
+		};
+	};
+};

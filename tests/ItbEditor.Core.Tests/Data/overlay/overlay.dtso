@@ -1,0 +1,39 @@
+/dts-v1/;
+/plugin/;
+
+&uart0 {
+	status = "okay";
+	new-prop = <1>;
+};
+
+&i2c0 {
+	status = "okay";
+
+	sensor@48 {
+		compatible = "ti,tmp102";
+		reg = <0x48>;
+		interrupt-parent = <&gpio>;
+		interrupts = <5 2>;
+	};
+
+	mine: eeprom@50 {
+		compatible = "atmel,24c02";
+		reg = <0x50>;
+	};
+};
+
+&{/soc} {
+	extra: extra-node {
+		ref = <&mine>;
+		gpios = <&gpio 3 0>;
+	};
+};
+
+/ {
+	fragment@100 {
+		target-path = "serial0";
+		__overlay__ {
+			via-alias;
+		};
+	};
+};

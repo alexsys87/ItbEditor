@@ -1,0 +1,7 @@
+/dts-v1/;
+/plugin/;
+
+&extra {
+	second = "yes";
+	sub { x = <&mine>; };
+};
