@@ -5,7 +5,7 @@
     <!-- Generated: keep keys identical in all languages -->
     <sys:String x:Key="Add.Attach">Reference the image in the default configuration</sys:String>
     <sys:String x:Key="Add.File">Data file</sys:String>
-    <sys:String x:Key="Add.GzipNow">Compress with gzip now</sys:String>
+    <sys:String x:Key="Add.CompressNow">Compress now with the selected method</sys:String>
     <sys:String x:Key="Add.Title">Add image</sys:String>
     <sys:String x:Key="App.Title">ITB Editor</sys:String>
     <sys:String x:Key="Cmd.BuildIts">Build from ITS</sys:String>
@@ -18,6 +18,44 @@
     <sys:String x:Key="Cmd.Recent">Recent</sys:String>
     <sys:String x:Key="Cmd.Save">Save</sys:String>
     <sys:String x:Key="Cmd.SaveAs">Save as</sys:String>
+    <sys:String x:Key="Cmp.ColLeft">Left</sys:String>
+    <sys:String x:Key="Cmp.ColPath">Node</sys:String>
+    <sys:String x:Key="Cmp.ColProperty">Property</sys:String>
+    <sys:String x:Key="Cmp.ColRight">Right</sys:String>
+    <sys:String x:Key="Cmp.Compare">Compare</sys:String>
+    <sys:String x:Key="Cmp.CompareDocument">Compare this document with a file…</sys:String>
+    <sys:String x:Key="Cmp.Comparing">Comparing…</sys:String>
+    <sys:String x:Key="Cmp.CompileFailed">{0} does not compile:
+{1}</sys:String>
+    <sys:String x:Key="Cmp.Copied">The report was copied to the clipboard</sys:String>
+    <sys:String x:Key="Cmp.CopyReport">Copy the report</sys:String>
+    <sys:String x:Key="Cmp.CurrentDocument">&lt;current document&gt;</sys:String>
+    <sys:String x:Key="Cmp.Done">Comparison finished: {0} differences</sys:String>
+    <sys:String x:Key="Cmp.ExpandDtb">Compare embedded DTBs node by node</sys:String>
+    <sys:String x:Key="Cmp.Failed">Comparison failed</sys:String>
+    <sys:String x:Key="Cmp.FileNotFound">File not found: {0}</sys:String>
+    <sys:String x:Key="Cmp.Filter">Filter differences</sys:String>
+    <sys:String x:Key="Cmp.HeaderChanged">Header changed</sys:String>
+    <sys:String x:Key="Cmp.Hint">Nodes are matched by name, so a different order of nodes or properties is not a difference. External FIT data (mkimage -E) is compared by content; sources are compiled with the include folders from Settings.</sys:String>
+    <sys:String x:Key="Cmp.Identical">No differences: the trees are identical.</sys:String>
+    <sys:String x:Key="Cmp.IgnorePhandles">Ignore phandle values</sys:String>
+    <sys:String x:Key="Cmp.Left">Left (old)</sys:String>
+    <sys:String x:Key="Cmp.NeedTwo">Choose two files (or the current document) to compare.</sys:String>
+    <sys:String x:Key="Cmp.NodeAdded">Node added</sys:String>
+    <sys:String x:Key="Cmp.NodeRemoved">Node removed</sys:String>
+    <sys:String x:Key="Cmp.NoDocument">No document is open.</sys:String>
+    <sys:String x:Key="Cmp.PathHint">DTB, DTBO, ITB/UB/FIT, DTS or ITS file</sys:String>
+    <sys:String x:Key="Cmp.PropertyAdded">Property added</sys:String>
+    <sys:String x:Key="Cmp.PropertyChanged">Value changed</sys:String>
+    <sys:String x:Key="Cmp.PropertyRemoved">Property removed</sys:String>
+    <sys:String x:Key="Cmp.Right">Right (new)</sys:String>
+    <sys:String x:Key="Cmp.SaveReport">Save the report</sys:String>
+    <sys:String x:Key="Cmp.Summary">{0} differences: {1} added, {2} removed, {3} changed</sys:String>
+    <sys:String x:Key="Cmp.Swap">Swap</sys:String>
+    <sys:String x:Key="Cmp.Title">Compare device trees and images</sys:String>
+    <sys:String x:Key="Cmp.UImageNotSupported">{0} is a legacy uImage; only device trees and FIT images can be compared.</sys:String>
+    <sys:String x:Key="Cmp.UseDocument">Current document</sys:String>
+    <sys:String x:Key="Cmp.UseDocumentTip">Compare the document open in the editor, including unsaved changes</sys:String>
     <sys:String x:Key="Common.Add">Add</sys:String>
     <sys:String x:Key="Common.Apply">Apply</sys:String>
     <sys:String x:Key="Common.Browse">Browse…</sys:String>
@@ -39,6 +77,7 @@
     <sys:String x:Key="Diag.Error">error</sys:String>
     <sys:String x:Key="Diag.Info">info</sys:String>
     <sys:String x:Key="Diag.Warning">warning</sys:String>
+    <sys:String x:Key="Dlg.CompareFile">Choose a file to compare</sys:String>
     <sys:String x:Key="Dlg.ExportIts">Export image source (.its)</sys:String>
     <sys:String x:Key="Dlg.ExportValue">Export property value to file</sys:String>
     <sys:String x:Key="Dlg.ExtractAll">Choose a folder for the extracted images</sys:String>
@@ -159,7 +198,7 @@
     <sys:String x:Key="Fit.RemoveImage">Remove image</sys:String>
     <sys:String x:Key="Fit.RemoveSignatures">Remove signatures</sys:String>
     <sys:String x:Key="Fit.Replace">Replace…</sys:String>
-    <sys:String x:Key="Fit.ReplaceCompress">Replace and gzip…</sys:String>
+    <sys:String x:Key="Fit.ReplaceCompress">Replace and compress…</sys:String>
     <sys:String x:Key="Fit.SaveOptions">Save options</sys:String>
     <sys:String x:Key="Fit.SetDefault">Make default</sys:String>
     <sys:String x:Key="Fit.ShowInTree">Show in tree</sys:String>
@@ -186,11 +225,12 @@
     <sys:String x:Key="Info.Nodes">Nodes</sys:String>
     <sys:String x:Key="Info.Properties">Properties</sys:String>
     <sys:String x:Key="Info.Reserved">Memory reservations</sys:String>
-    <sys:String x:Key="Msg.AlreadyGzip">The file is already gzip-compressed. Compress it again?</sys:String>
+    <sys:String x:Key="Msg.AlreadyCompressed">The file already looks {0}-compressed. Compress it with {1} anyway?</sys:String>
     <sys:String x:Key="Msg.BadNodeName">Invalid or duplicate node name: {0}</sys:String>
     <sys:String x:Key="Msg.BadNumber">Invalid number for '{0}': {1}</sys:String>
     <sys:String x:Key="Msg.BadValue" xml:space="preserve">Invalid value:&#10;{0}</sys:String>
     <sys:String x:Key="Msg.BuildWarnings">Build warnings</sys:String>
+    <sys:String x:Key="Msg.CannotCompress">Choose a compression method to compress with (gzip, lzma, lz4, zstd or bzip2); "{0}" is not supported.</sys:String>
     <sys:String x:Key="Msg.ChooseFile">Choose a data file.</sys:String>
     <sys:String x:Key="Msg.DecompileFailed">Cannot decompile the device tree: {0}</sys:String>
     <sys:String x:Key="Msg.DeleteNode">Delete node {0} with all its children?</sys:String>
@@ -214,6 +254,7 @@
     <sys:String x:Key="Msg.SinglePartOnly">Only multi-file (multi) and script images can contain several parts.</sys:String>
     <sys:String x:Key="Msg.UnexpectedError">Unexpected error</sys:String>
     <sys:String x:Key="Msg.UnknownFormat">{0}: unknown file format. Supported: FIT (.itb/.ub/.fit), DTB/DTBO, legacy uImage, DTS/DTSI/ITS.</sys:String>
+    <sys:String x:Key="Nav.Compare">Compare</sys:String>
     <sys:String x:Key="Nav.Dts">DTS editor</sys:String>
     <sys:String x:Key="Nav.Fit">FIT image</sys:String>
     <sys:String x:Key="Nav.Hint">Drop a file onto the window to open it.</sys:String>
@@ -222,7 +263,7 @@
     <sys:String x:Key="Nav.UImage">Legacy uImage</sys:String>
     <sys:String x:Key="Recent.Empty">No recent files</sys:String>
     <sys:String x:Key="Set.About">About</sys:String>
-    <sys:String x:Key="Set.AboutText" xml:space="preserve">ITB Editor {0} — editor for U-Boot FIT (.itb/.ub) and legacy uImage images with a built-in device tree compiler and decompiler.&#10;Written in pure C# (.NET {1}, WPF, WPF-UI); no native tools such as dtc or mkimage are required.&#10;Supported: FIT embedded/external data, crc32, crc16-ccitt, md5, sha1, sha256, sha384, sha512 hashes, gzip, ITS import/export, DTS preprocessor (#include, #define, #if), labels, phandles, overlays and __symbols__.</sys:String>
+    <sys:String x:Key="Set.AboutText" xml:space="preserve">ITB Editor {0} — editor for U-Boot FIT (.itb/.ub) and legacy uImage images with a built-in device tree compiler and decompiler.&#10;Written in pure C# (.NET {1}, WPF, WPF-UI); no native tools such as dtc or mkimage are required.&#10;Supported: FIT embedded/external data, crc32, crc16-ccitt, md5, sha1, sha256, sha384, sha512 hashes, gzip, lzma, lz4, zstd and bzip2 compression, ITS import/export, DTS preprocessor (#include, #define, #if), labels, phandles, overlays and __symbols__.</sys:String>
     <sys:String x:Key="Set.AddFolder">Add folder…</sys:String>
     <sys:String x:Key="Set.Appearance">Appearance</sys:String>
     <sys:String x:Key="Set.Compiler">Device tree compiler</sys:String>

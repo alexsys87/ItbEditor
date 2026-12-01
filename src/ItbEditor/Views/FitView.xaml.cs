@@ -225,8 +225,9 @@ public partial class FitView : UserControl
         DataInfo.Text = $"{Loc.T("Fit.Size")}: {Hex.Size(data.Length)}\n" +
                         $"CRC32: {Crc32.Compute(data):x8}\n" +
                         $"{Loc.T("Fit.Detected")}: {magic}";
-        ExtractDecompressedButton.IsEnabled = comp == "gzip";
-        ReplaceCompressButton.IsEnabled = comp == "gzip";
+        bool codec = comp != "none" && Compression.CanHandle(comp);
+        ExtractDecompressedButton.IsEnabled = codec;
+        ReplaceCompressButton.IsEnabled = codec;
         EditDtbButton.IsEnabled = FitImage.IsDeviceTree(img) && Compression.CanHandle(comp);
         EditDtbButton.Visibility = FitImage.IsDeviceTree(img) ? Visibility.Visible : Visibility.Collapsed;
         RefreshHashGrid(img);
@@ -575,7 +576,8 @@ public partial class FitView : UserControl
         if (path == null) return;
         try
         {
-            File.WriteAllBytes(path, FitImage.GetPayload(img));
+            var payload = await Task.Run(() => FitImage.GetPayload(img));
+            File.WriteAllBytes(path, payload);
             MainWindow.Instance?.SetStatus(Loc.F("Status.Extracted", img.Name, path));
         }
         catch (Exception ex)
@@ -594,12 +596,17 @@ public partial class FitView : UserControl
         try
         {
             var data = File.ReadAllBytes(path);
+            var method = img.GetString("compression") ?? "none";
             if (compress)
             {
-                if (Compression.IsGzip(data) &&
-                    !await Dialogs.ConfirmAsync(Loc.T("Msg.AlreadyGzip"), yes: Loc.T("Fit.CompressAnyway")))
+                if (Compression.Detect(data) is { } already &&
+                    !await Dialogs.ConfirmAsync(Loc.F("Msg.AlreadyCompressed", already, method), yes: Loc.T("Fit.CompressAnyway")))
                     compress = false;
-                if (compress) data = Compression.GzipCompress(data);
+                if (compress)
+                {
+                    var source = data;
+                    data = await Task.Run(() => Compression.Compress(method, source));
+                }
             }
             if (FitImage.IsDeviceTree(img) && !compress && !FdtBlob.HasMagic(data) &&
                 (img.GetString("compression") ?? "none") == "none" &&

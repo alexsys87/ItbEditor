@@ -1,0 +1,1059 @@
+using System.Text;
+using ItbEditor.Core.Fdt;
+using ItbEditor.Core.Util;
+
+namespace ItbEditor.Core.Dts;
+
+/// <summary>Result of a DTS compilation.</summary>
+public sealed class DtsCompileResult
+{
+    public FdtTree? Tree { get; init; }
+    public List<DtsDiagnostic> Diagnostics { get; init; } = [];
+    public bool IsPlugin { get; init; }
+    public bool Success => Tree != null && !Diagnostics.Any(d => d.Severity == DtsSeverity.Error);
+
+    /// <summary>Serializes the compiled tree to a DTB blob.</summary>
+    public byte[] ToDtb(int padding = 0) =>
+        FdtBlob.Write(Tree ?? throw new InvalidOperationException("Compilation failed"), new FdtBlob.WriteOptions { Padding = padding });
+}
+
+/// <summary>
+/// Device tree source compiler, compatible with dtc syntax: /dts-v1/, /plugin/, /memreserve/,
+/// labels, &amp;label and &amp;{/path} references, /bits/, /incbin/, /delete-node/,
+/// /delete-property/, /omit-if-no-ref/, expressions, overlays (__fixups__, __local_fixups__)
+/// and __symbols__ generation.
+/// </summary>
+public static class DtsCompiler
+{
+    public static DtsCompileResult Compile(string source, string? filePath = null, DtsCompileOptions? options = null)
+    {
+        options ??= new DtsCompileOptions();
+        source = DtsPreprocessor.StripBom(source);
+        var diags = new List<DtsDiagnostic>();
+        string text;
+        SourceMap map;
+        if (options.Preprocess)
+        {
+            var pp = new DtsPreprocessor(options, diags);
+            pp.Process(source, filePath);
+            text = pp.Output;
+            map = pp.Map;
+        }
+        else
+        {
+            text = DtsPreprocessor.StripComments(source.Replace("\r\n", "\n"));
+            map = new SourceMap();
+            int lines = text.Count(c => c == '\n') + 1;
+            for (int i = 1; i <= lines; i++) map.Add(filePath, i);
+        }
+        map.Attach(text);
+
+        if (diags.Any(d => d.Severity == DtsSeverity.Error))
+            return new DtsCompileResult { Diagnostics = diags };
+
+        var parser = new Parser(text, map, options, diags);
+        try
+        {
+            parser.ParseFile();
+            var tree = parser.Finish();
+            if (diags.Any(d => d.Severity == DtsSeverity.Error))
+                return new DtsCompileResult { Diagnostics = diags, IsPlugin = parser.IsPlugin };
+            return new DtsCompileResult { Tree = tree, Diagnostics = diags, IsPlugin = parser.IsPlugin };
+        }
+        catch (DtsSyntaxException ex)
+        {
+            var (f, l, c) = map.Locate(ex.Position);
+            diags.Add(new DtsDiagnostic(DtsSeverity.Error, ex.Message, f, l, c));
+            return new DtsCompileResult { Diagnostics = diags };
+        }
+    }
+
+    /// <summary>
+    /// Parses a single property value written in DTS syntax (e.g. <c>&lt;0x1 0x2&gt;, "text"</c>)
+    /// without references. Used by the property editor.
+    /// </summary>
+    public static byte[] ParsePropertyValue(string valueText)
+    {
+        var src = "/dts-v1/; / { __v__ = " + valueText.Trim().TrimEnd(';') + "; };";
+        var r = Compile(src, null, new DtsCompileOptions { Preprocess = false });
+        if (!r.Success)
+            throw new FormatException(string.Join("\n", r.Diagnostics.Where(d => d.Severity == DtsSeverity.Error).Select(d => d.Message)));
+        return r.Tree!.Root.GetProperty("__v__")!.Value;
+    }
+
+    // ------------------------------------------------------------------ model
+
+    private abstract class Seg;
+
+    private sealed class BytesSeg(byte[] data) : Seg
+    {
+        public byte[] Data = data;
+    }
+
+    private sealed class RefSeg(string reference, bool isPath, int pos) : Seg
+    {
+        public readonly string Ref = reference;
+        public readonly bool IsPath = isPath;
+        public readonly int Pos = pos;
+        public uint Phandle = 0xffffffff;
+        public bool Resolved;
+        public string? PathValue;
+        public int FinalOffset;
+    }
+
+    private sealed class DProp
+    {
+        public required string Name;
+        public List<Seg> Value = [];
+        public List<string> Labels = [];
+        public bool Deleted;
+        public int Pos;
+        public byte[]? Final;
+    }
+
+    private sealed class DNode
+    {
+        public required string Name;
+        public DNode? Parent;
+        public List<DProp> Props = [];
+        public List<DNode> Children = [];
+        public List<string> Labels = [];
+        public bool Deleted;
+        public bool OmitIfNoRef;
+        public bool Referenced;
+        public bool HadLabels; // dtc keeps deleted labels in the list (affects -@ quirks)
+        public uint Phandle;
+        public int Pos;
+
+        public IEnumerable<DNode> Live => Children.Where(c => !c.Deleted);
+        public IEnumerable<DProp> LiveProps => Props.Where(p => !p.Deleted);
+
+        public string FullPath
+        {
+            get
+            {
+                if (Parent == null) return "/";
+                var parts = new Stack<string>();
+                for (var n = this; n.Parent != null; n = n.Parent) parts.Push(n.Name);
+                return "/" + string.Join('/', parts);
+            }
+        }
+
+        public DNode? Child(string name) => Children.Find(c => c.Name == name);
+        public DNode? LiveChild(string name) => Children.Find(c => c.Name == name && !c.Deleted);
+    }
+
+    // ------------------------------------------------------------------ parser
+
+    private sealed class Parser(string text, SourceMap map, DtsCompileOptions options, List<DtsDiagnostic> diags)
+    {
+        private readonly string _s = text;
+        private int _p;
+        private readonly DNode _root = new() { Name = "" };
+        private readonly List<FdtReserveEntry> _reserves = [];
+        private int _nextFragment;
+        private bool _seenVersion;
+
+        public bool IsPlugin { get; private set; }
+
+        private void Error(int pos, string msg)
+        {
+            var (f, l, c) = map.Locate(pos);
+            diags.Add(new DtsDiagnostic(DtsSeverity.Error, msg, f, l, c));
+        }
+
+        private void Warn(int pos, string msg)
+        {
+            var (f, l, c) = map.Locate(pos);
+            diags.Add(new DtsDiagnostic(DtsSeverity.Warning, msg, f, l, c));
+        }
+
+        private DtsSyntaxException Syntax(string msg) => new(msg, _p);
+
+        // ---- lexical helpers
+
+        private bool Eof => _p >= _s.Length;
+        private char Cur => _p < _s.Length ? _s[_p] : '\0';
+        private char At(int o) => _p + o < _s.Length ? _s[_p + o] : '\0';
+
+        private void Ws()
+        {
+            while (_p < _s.Length)
+            {
+                char c = _s[_p];
+                if (char.IsWhiteSpace(c)) { _p++; continue; }
+                if (c == '/' && At(1) == '/')
+                {
+                    while (_p < _s.Length && _s[_p] != '\n') _p++;
+                    continue;
+                }
+                if (c == '/' && At(1) == '*')
+                {
+                    int end = _s.IndexOf("*/", _p + 2, StringComparison.Ordinal);
+                    _p = end < 0 ? _s.Length : end + 2;
+                    continue;
+                }
+                break;
+            }
+        }
+
+        private bool TryKeyword(string kw)
+        {
+            Ws();
+            if (string.CompareOrdinal(_s, _p, kw, 0, kw.Length) == 0)
+            {
+                _p += kw.Length;
+                return true;
+            }
+            return false;
+        }
+
+        private void Expect(char c)
+        {
+            Ws();
+            if (Cur != c)
+            {
+                string got = Eof ? "end of file" : $"'{Cur}'";
+                if (c == ';')
+                {
+                    // report right after the previous token, which is where ';' is missing
+                    int q = _p - 1;
+                    while (q > 0 && char.IsWhiteSpace(_s[q])) q--;
+                    throw new DtsSyntaxException($"Missing ';' (found {got})", q + 1);
+                }
+                throw Syntax($"Expected '{c}' but found {got}");
+            }
+            _p++;
+        }
+
+        private static bool IsPropNodeChar(char c) =>
+            char.IsAsciiLetterOrDigit(c) || c is ',' or '.' or '_' or '+' or '*' or '#' or '?' or '@' or '-';
+
+        private static bool IsLabelStart(char c) => char.IsAsciiLetter(c) || c == '_';
+        private static bool IsLabelChar(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
+
+        private static bool IsValidLabel(string s) => s.Length > 0 && IsLabelStart(s[0]) && s.All(IsLabelChar);
+
+        private string ReadName()
+        {
+            Ws();
+            if (Cur == '\\' && IsPropNodeChar(At(1))) _p++; // "\name" escapes keyword-like names
+            int start = _p;
+            while (_p < _s.Length && IsPropNodeChar(_s[_p])) _p++;
+            return _s[start.._p];
+        }
+
+        /// <summary>Reads consecutive "label:" prefixes.</summary>
+        private List<string> ReadLabels()
+        {
+            var labels = new List<string>();
+            while (true)
+            {
+                Ws();
+                int save = _p;
+                if (!IsLabelStart(Cur)) break;
+                int start = _p;
+                while (_p < _s.Length && IsLabelChar(_s[_p])) _p++;
+                string id = _s[start.._p];
+                if (Cur == ':' && At(1) != ':')
+                {
+                    _p++;
+                    labels.Add(id);
+                    continue;
+                }
+                _p = save;
+                break;
+            }
+            return labels;
+        }
+
+        private string ReadRef()
+        {
+            Expect('&');
+            if (Cur == '{')
+            {
+                int end = _s.IndexOf('}', _p);
+                if (end < 0) throw Syntax("Unterminated &{path} reference");
+                var path = _s[(_p + 1)..end];
+                _p = end + 1;
+                return path;
+            }
+            int start = _p;
+            while (_p < _s.Length && IsLabelChar(_s[_p])) _p++;
+            if (start == _p) throw Syntax("Label name expected after '&'");
+            return _s[start.._p];
+        }
+
+        // ---- top level
+
+        public void ParseFile()
+        {
+            while (true)
+            {
+                Ws();
+                if (Eof) break;
+                int pos = _p;
+                var labels = ReadLabels();
+                Ws();
+                if (TryKeyword("/dts-v1/"))
+                {
+                    Expect(';');
+                    _seenVersion = true;
+                    continue;
+                }
+                if (TryKeyword("/plugin/"))
+                {
+                    Expect(';');
+                    IsPlugin = true;
+                    continue;
+                }
+                if (TryKeyword("/memreserve/"))
+                {
+                    ulong addr = ParseIntPrim();
+                    ulong size = ParseIntPrim();
+                    Expect(';');
+                    _reserves.Add(new FdtReserveEntry(addr, size));
+                    continue;
+                }
+                if (TryKeyword("/delete-node/"))
+                {
+                    Ws();
+                    int rp = _p;
+                    var r = ReadRef();
+                    Expect(';');
+                    var n = Lookup(r);
+                    if (n == null) Error(rp, $"Label or path {r} not found");
+                    else DeleteNode(n);
+                    continue;
+                }
+                if (TryKeyword("/omit-if-no-ref/"))
+                {
+                    Ws();
+                    int rp = _p;
+                    var r = ReadRef();
+                    Expect(';');
+                    var n = Lookup(r);
+                    if (n == null) Error(rp, $"Label or path {r} not found");
+                    else n.OmitIfNoRef = true;
+                    continue;
+                }
+                if (Cur == '/')
+                {
+                    if (!_seenVersion && !IsPlugin)
+                    {
+                        Warn(pos, "Missing /dts-v1/ tag, assuming version 1 syntax");
+                        _seenVersion = true;
+                    }
+                    _p++;
+                    foreach (var l in labels) PrependLabel(_root, l);
+                    ParseNodeBody(_root);
+                    Expect(';');
+                    continue;
+                }
+                if (Cur == '&')
+                {
+                    int rp = _p;
+                    var r = ReadRef();
+                    var target = Lookup(r);
+                    if (IsPlugin && r.StartsWith('/')) target = null; // dtc: path references always become fragments
+                    if (target != null)
+                    {
+                        foreach (var l in labels) PrependLabel(target, l);
+                        ParseNodeBody(target);
+                    }
+                    else if (IsPlugin)
+                    {
+                        if (!r.StartsWith('/') && r.Contains('/'))
+                            Error(rp, $"Label-relative reference {r} not supported in plugin");
+                        var overlay = new DNode { Name = "__overlay__", Pos = rp };
+                        foreach (var l in labels) AddLabel(overlay, l);
+                        ParseNodeBody(overlay);
+                        AddOrphan(overlay, r, rp);
+                    }
+                    else
+                    {
+                        Error(rp, $"Label or path {r} not found");
+                        // parse and discard to continue reporting errors
+                        ParseNodeBody(new DNode { Name = "__discard__" });
+                    }
+                    Expect(';');
+                    continue;
+                }
+                throw Syntax(Eof ? "Unexpected end of file" : $"Unexpected '{Cur}' at top level");
+            }
+        }
+
+        private void AddOrphan(DNode overlay, string reference, int pos)
+        {
+            var frag = new DNode { Name = $"fragment@{_nextFragment++}", Parent = _root, Pos = pos };
+            DProp p;
+            if (reference.StartsWith('/'))
+                p = new DProp { Name = "target-path", Value = [new BytesSeg(BigEndian.CString(reference))], Pos = pos };
+            else
+                p = new DProp { Name = "target", Value = [new RefSeg(reference, false, pos)], Pos = pos };
+            frag.Props.Add(p);
+            overlay.Parent = frag;
+            frag.Children.Add(overlay);
+            _root.Children.Add(frag);
+        }
+
+        private static void AddLabel(DNode n, string label)
+        {
+            if (!n.Labels.Contains(label)) n.Labels.Add(label);
+        }
+
+        /// <summary>dtc's add_label() prepends; this keeps __symbols__ order identical to dtc.</summary>
+        private static void PrependLabel(DNode n, string label)
+        {
+            if (!n.Labels.Contains(label)) n.Labels.Insert(0, label);
+        }
+
+        private void ParseNodeBody(DNode target)
+        {
+            Expect('{');
+            while (true)
+            {
+                Ws();
+                if (Eof) throw Syntax("Unexpected end of file inside node (missing '}')");
+                if (Cur == '}')
+                {
+                    _p++;
+                    return;
+                }
+                if (TryKeyword("/delete-property/"))
+                {
+                    int np = _p;
+                    var name = ReadName();
+                    if (name.Length == 0) throw Syntax("Property name expected after /delete-property/");
+                    Expect(';');
+                    var prop = target.Props.Find(x => x.Name == name);
+                    if (prop != null) prop.Deleted = true;
+                    else Warn(np, $"/delete-property/ {name}: no such property in {target.FullPath}");
+                    continue;
+                }
+                if (TryKeyword("/delete-node/"))
+                {
+                    Ws();
+                    int np = _p;
+                    DNode? victim;
+                    string what;
+                    if (Cur == '&')
+                    {
+                        what = ReadRef();
+                        victim = Lookup(what);
+                    }
+                    else
+                    {
+                        what = ReadName();
+                        victim = target.LiveChild(what);
+                    }
+                    Expect(';');
+                    if (victim != null) DeleteNode(victim);
+                    else Warn(np, $"/delete-node/ {what}: no such node");
+                    continue;
+                }
+
+                bool omit = false;
+                var labels = new List<string>();
+                while (true)
+                {
+                    labels.AddRange(ReadLabels());
+                    if (TryKeyword("/omit-if-no-ref/"))
+                    {
+                        omit = true;
+                        continue;
+                    }
+                    break;
+                }
+
+                int pos = _p;
+                Ws();
+                pos = _p;
+                string nm = ReadName();
+                if (nm.Length == 0)
+                    throw Syntax(Eof ? "Unexpected end of file" : $"Unexpected '{Cur}', expected property or node name");
+                Ws();
+                if (Cur == '{')
+                {
+                    var child = target.Child(nm);
+                    if (child == null)
+                    {
+                        child = new DNode { Name = nm, Parent = target, Pos = pos };
+                        target.Children.Add(child);
+                        foreach (var l in labels) AddLabel(child, l);
+                    }
+                    else
+                    {
+                        child.Deleted = false;
+                        foreach (var l in labels) PrependLabel(child, l);
+                    }
+                    if (omit) child.OmitIfNoRef = true;
+                    ParseNodeBody(child);
+                    Expect(';');
+                }
+                else if (Cur == '=')
+                {
+                    _p++;
+                    var value = ParsePropValue();
+                    Expect(';');
+                    SetProp(target, nm, value, labels, pos);
+                }
+                else if (Cur == ';')
+                {
+                    _p++;
+                    SetProp(target, nm, [], labels, pos);
+                }
+                else
+                {
+                    throw Syntax(Eof ? "Unexpected end of file" : $"Unexpected '{Cur}' after '{nm}' (expected '=', ';' or '{{')");
+                }
+            }
+        }
+
+        private static void SetProp(DNode node, string name, List<Seg> value, List<string> labels, int pos)
+        {
+            var existing = node.Props.Find(x => x.Name == name);
+            if (existing != null)
+            {
+                existing.Value = value;
+                existing.Deleted = false;
+                foreach (var l in labels)
+                    if (!existing.Labels.Contains(l)) existing.Labels.Add(l);
+                return;
+            }
+            node.Props.Add(new DProp { Name = name, Value = value, Labels = labels, Pos = pos });
+        }
+
+        private static void DeleteNode(DNode n)
+        {
+            n.Deleted = true;
+            if (n.Labels.Count > 0) n.HadLabels = true;
+            n.Labels.Clear();
+            foreach (var p in n.Props) p.Deleted = true;
+            foreach (var c in n.Children) DeleteNode(c);
+        }
+
+        // ---- values
+
+        private List<Seg> ParsePropValue()
+        {
+            var segs = new List<Seg>();
+            while (true)
+            {
+                ReadLabels();
+                Ws();
+                char c = Cur;
+                if (c == '"')
+                {
+                    segs.Add(new BytesSeg(ParseStringLiteral(nulTerminate: true)));
+                }
+                else if (c == '<')
+                {
+                    ParseCells(32, segs);
+                }
+                else if (TryKeyword("/bits/"))
+                {
+                    int bp = _p;
+                    ulong bits = ParseIntPrim();
+                    if (bits is not (8 or 16 or 32 or 64))
+                    {
+                        _p = bp;
+                        throw Syntax($"Invalid /bits/ size {bits} (must be 8, 16, 32 or 64)");
+                    }
+                    Ws();
+                    ParseCells((int)bits, segs);
+                }
+                else if (c == '[')
+                {
+                    segs.Add(new BytesSeg(ParseByteString()));
+                }
+                else if (c == '&')
+                {
+                    int rp = _p;
+                    var r = ReadRef();
+                    segs.Add(new RefSeg(r, true, rp));
+                }
+                else if (TryKeyword("/incbin/"))
+                {
+                    segs.Add(new BytesSeg(ParseIncbin()));
+                }
+                else if (TryKeyword(DtsDecompiler.OmittedMarker))
+                {
+                    _p -= DtsDecompiler.OmittedMarker.Length;
+                    throw Syntax("This value was left out of a preview and its data is not in the source; it cannot be compiled (export the image as ITS to get a buildable source)");
+                }
+                else
+                {
+                    throw Syntax(Eof ? "Unexpected end of file in property value" : $"Unexpected '{c}' in property value");
+                }
+                ReadLabels();
+                Ws();
+                if (Cur == ',')
+                {
+                    _p++;
+                    continue;
+                }
+                return segs;
+            }
+        }
+
+        private byte[] ParseStringLiteral(bool nulTerminate)
+        {
+            Expect('"');
+            var ms = new MemoryStream();
+            var chunk = new StringBuilder();
+
+            void FlushChunk()
+            {
+                if (chunk.Length == 0) return;
+                var b = Encoding.UTF8.GetBytes(chunk.ToString());
+                ms.Write(b);
+                chunk.Clear();
+            }
+
+            while (true)
+            {
+                if (Eof || Cur == '\n') throw Syntax("Unterminated string literal");
+                char c = Cur;
+                if (c == '"')
+                {
+                    _p++;
+                    break;
+                }
+                if (c == '\\')
+                {
+                    FlushChunk();
+                    int i = _p;
+                    int v = ExpressionEvaluator.DecodeEscape(_s, ref i);
+                    _p = i;
+                    ms.WriteByte((byte)v);
+                    continue;
+                }
+                chunk.Append(c);
+                _p++;
+            }
+            FlushChunk();
+            if (nulTerminate) ms.WriteByte(0);
+            return ms.ToArray();
+        }
+
+        private byte[] ParseByteString()
+        {
+            Expect('[');
+            var ms = new MemoryStream();
+            while (true)
+            {
+                ReadLabels();
+                Ws();
+                if (Cur == ']')
+                {
+                    _p++;
+                    break;
+                }
+                if (!Uri.IsHexDigit(Cur) || !Uri.IsHexDigit(At(1)))
+                    throw Syntax(Eof ? "Unterminated byte string" : $"Invalid byte string data near '{Cur}' (expected pairs of hex digits)");
+                ms.WriteByte(Convert.ToByte(_s.Substring(_p, 2), 16));
+                _p += 2;
+            }
+            return ms.ToArray();
+        }
+
+        private byte[] ParseIncbin()
+        {
+            Expect('(');
+            Ws();
+            int sp = _p;
+            var nameBytes = ParseStringLiteral(nulTerminate: false);
+            string name = Encoding.UTF8.GetString(nameBytes);
+            long offset = 0, length = -1;
+            Ws();
+            if (Cur == ',')
+            {
+                _p++;
+                offset = (long)ParseIntPrim();
+                Expect(',');
+                length = (long)ParseIntPrim();
+            }
+            Expect(')');
+            var path = options.ResolveFile(name, map.FileAt(sp), angle: false);
+            var data = path != null ? options.ReadBinary(path) : null;
+            if (data == null)
+            {
+                Error(sp, $"/incbin/: cannot open file '{name}'");
+                return [];
+            }
+            if (offset < 0 || offset > data.Length)
+            {
+                Error(sp, $"/incbin/: offset {(ulong)offset} is beyond the end of '{name}'");
+                return [];
+            }
+            if (length < 0) length = data.Length - offset;
+            if (length > data.Length - offset)
+            {
+                Error(sp, $"/incbin/: '{name}' is shorter than requested ({offset}+{length} > {data.Length})");
+                length = data.Length - offset;
+            }
+            return data.AsSpan((int)offset, (int)length).ToArray();
+        }
+
+        private void ParseCells(int bits, List<Seg> segs)
+        {
+            Expect('<');
+            var buf = new MemoryStream();
+
+            void Flush()
+            {
+                if (buf.Length > 0)
+                {
+                    segs.Add(new BytesSeg(buf.ToArray()));
+                    buf.SetLength(0);
+                }
+            }
+
+            while (true)
+            {
+                ReadLabels();
+                Ws();
+                if (Eof) throw Syntax("Unterminated cell list (missing '>')");
+                if (Cur == '>')
+                {
+                    _p++;
+                    break;
+                }
+                if (Cur == '&')
+                {
+                    int rp = _p;
+                    var r = ReadRef();
+                    if (bits != 32)
+                    {
+                        Error(rp, "References are only allowed in 32-bit cell arrays");
+                        continue;
+                    }
+                    Flush();
+                    segs.Add(new RefSeg(r, false, rp));
+                    continue;
+                }
+                int vp = _p;
+                ulong v = ParseCellValue();
+                if (bits < 64)
+                {
+                    ulong mask = (1UL << bits) - 1;
+                    if (v > mask && (v | mask) != ulong.MaxValue)
+                        Warn(vp, $"Value 0x{v:x} truncated to 0x{v & mask:x} (/bits/ {bits})");
+                    v &= mask;
+                }
+                switch (bits)
+                {
+                    case 8: buf.WriteByte((byte)v); break;
+                    case 16: buf.WriteByte((byte)(v >> 8)); buf.WriteByte((byte)v); break;
+                    case 32: buf.Write(BigEndian.U32((uint)v)); break;
+                    case 64: buf.Write(BigEndian.U64(v)); break;
+                }
+            }
+            Flush();
+        }
+
+        private ulong ParseCellValue()
+        {
+            Ws();
+            char c = Cur;
+            if (c is '-' or '~' or '!' or '+')
+            {
+                // lenient: dtc requires parentheses for unary operators
+                _p++;
+                ulong inner = ParseCellValue();
+                return c switch
+                {
+                    '-' => unchecked(0UL - inner),
+                    '~' => ~inner,
+                    '!' => inner == 0 ? 1UL : 0UL,
+                    _ => inner,
+                };
+            }
+            return ParseIntPrim();
+        }
+
+        /// <summary>integer_prim: literal | char literal | '(' expression ')'.</summary>
+        private ulong ParseIntPrim()
+        {
+            Ws();
+            int start = _p;
+            char c = Cur;
+            if (char.IsAsciiDigit(c))
+            {
+                while (_p < _s.Length && (char.IsAsciiLetterOrDigit(_s[_p]) || _s[_p] == '_')) _p++;
+                try
+                {
+                    return ExpressionEvaluator.ParseNumber(_s[start.._p]);
+                }
+                catch (FormatException ex)
+                {
+                    _p = start;
+                    throw Syntax(ex.Message);
+                }
+            }
+            if (c == '\'')
+            {
+                _p++;
+                while (_p < _s.Length && _s[_p] != '\'' && _s[_p] != '\n')
+                {
+                    if (_s[_p] == '\\') _p++;
+                    _p++;
+                }
+                if (Cur != '\'') throw Syntax("Unterminated character literal");
+                _p++;
+                try
+                {
+                    return ExpressionEvaluator.ParseCharLiteral(_s[start.._p]);
+                }
+                catch (FormatException ex)
+                {
+                    _p = start;
+                    throw Syntax(ex.Message);
+                }
+            }
+            if (c == '(')
+            {
+                int depth = 0;
+                while (_p < _s.Length)
+                {
+                    char ch = _s[_p];
+                    if (ch == '\'')
+                    {
+                        _p++;
+                        while (_p < _s.Length && _s[_p] != '\'') { if (_s[_p] == '\\') _p++; _p++; }
+                    }
+                    else if (ch == '(') depth++;
+                    else if (ch == ')' && --depth == 0) { _p++; break; }
+                    else if (ch == ';') break;
+                    _p++;
+                }
+                if (depth != 0) throw Syntax("Unbalanced parentheses in expression");
+                try
+                {
+                    return ExpressionEvaluator.Evaluate(_s[start.._p]);
+                }
+                catch (Exception ex) when (ex is FormatException or DivideByZeroException)
+                {
+                    _p = start;
+                    throw Syntax(ex.Message);
+                }
+            }
+            if (IsLabelStart(c))
+            {
+                int e = _p;
+                while (e < _s.Length && IsLabelChar(_s[e])) e++;
+                throw Syntax($"Undefined identifier '{_s[_p..e]}' (missing #i÷ÇpéñğÎ•«±ÄZ<üÉX¥Ÿ{v&.¶Ø€|á÷?ªŠéw™¬ƒ”EÓ¥M{ÙZD?§î3tà‡ªñ‚U$µy¨`*–)7$ïXÅô‡$«Nt
+jF©Î
+-E'LôØ'ÇÕv
+bÃY~W•ÑwyÈîxŞÑ˜á+p»Ç„ĞpKFÇ/joÄğ‡Ô×|`ÑÑ¨A¤1X³³Ïö(”èñDø'Ù×û¸RËÉr¸e6åIÍ	8ÔÊîğ³ÿQNñu•AÛ°mó3e1´âãu€<ÑÌ\îÛ4ƒã³k,ó•4MĞZˆ'èÅóŒxU#!Ÿ*ì%×‹¶S+ «¬£ÂÊ%ê7
+nd¼S5øÒ¬aïßêõG‰¡ëMlQ¯“Ø&ÖˆÃBGifÛF†³`F6L·Ö–eYàÕp;Æ}*aN zeLm×®Óz/f z(H—^§™X4+„ÿí‘uÍ«y¨ÍË¹w©Ì]øËyê#ãçå–TúYÀÀşJL®¯•TòóK1‚Ğ¿Gˆ±š4V‚UéRuDÂ†–•ŒÒ>A_#Şe	ªıù5ª'ıP„ZoèƒèØÂõNB²|è”8Y§éÏ®•TÜ:)z¯ğ¬óı#àˆŸ%ˆòÖ>°*éÁ°ÆdÚÖS!µÿˆœ™Ør
+_î^Ã×­hâšœP:ŸÍ2Xğğ…°Äa–~úrÎÔKmíW%|­Á¦=±ûËİ¼[—_j,£6Æ2ÕıšŒ»$€ø!¬éA¦¾ğé™w\™º_IehÇ^;IæP•üD‹™	İ7ˆ’—^‰/RJ\ÖíE¶±¤-tıé+à ÷ø‹²h=1qEÕŞº,Zò½–ĞØh‡|Á™–{Ózƒq¹ºÍ¼_¶¬‡ÙfÕ” Èx|‹!ÎÅA=ı²UdôK¶…ZgŒÚ0›y¬î¬íwQòqë†ŠÏıv2-›åU,`E±í3C(ø©PšÎ­BlRWNú—ío¶“ç®*`øeJ˜˜ëHèÔ´QíÛœ?'×ëÛ1œs›qj€ÚV…DÏãodB¯“~P?ÕI(ø)çi(;“õ‹ëûZ ‹4nëqŒgÇ·â·Ğ>Ó¥a¶â|aÇÈô<±MÕƒS÷Ñ„„sÎ¨®MÎÅÌØ€.$%`m-‡#ìM}ŠÍU™"DŞêÇónÜ¾xGßP*Êp:q?ÁDÓ'Ğ¡ÔùF%údû73…%ë6W¹­i­ „ôXá0¤9×à\Ñp<®ÃjlkTñê¦•„?Á–Å“Ç¸|Nx—J²‘ìøs’ÛÂ>ek5
+ndõi-Û,œéÉ¸^É+¿Â:Íƒa D¬€X‚ÌFº„éiò{µÁIâ.;ÚŸ}“äK>ru,C)j¤½O…äéJÕ§Sô ˜4é/³§N¡½›ël)o¥VIŞôãÕ“»k‘åUû‡µš	¨Íhòq†.gæ„T¦–„ù‰0§„eQ²ƒ £Ûò¤¤Tö¹Õ{CÙŞÅéšsÇœáZ	—œ7Îªr³-ë’
+D€Ô¬Á”ÑfO”ğ©’¤VİŠW½6„Å>ïÆL×LœX®¡ĞnœÆdt7Y¥UZcZ²!"s[´¾ D‘(V~™€ÊòÀo¬\ÖkêP1Š*ŸÛ“:µl+ n³§#a€ªy·“bN‘FB$[!ôş²©ŞşÎBO?K*'š¡”ö½tBk^İèY£ÉÇ´É	2N0yÓ­ùc¦á­­ÍHPÿìèbjEïïr¦„õš¡UA1Êò÷PgŸ]]mKcÒñh¬HA¶îõ›+t‘[3‚°ïİ.`‘t•ë¡ÕÛÇç!<`Mì_iî›êA9SqãPä© ¾Ï*¸Ò@-gsBÂFs*…tÛ}àª°Ø£MÀ6a!iğ”0'úØŞJ_ßJ.”‰oÆxñ=“”ÄzõdÏş(ù›Û%û!x^İàÇş4"P`Aœèºl¯ûÌK¢\r:P4±L¡½f‡_üª†~»NAòôÎ¯*/Q›
+ÏWÇƒTœ\tÂoÂ©K¢j„ĞµR"ìdD{ø
+`hÚ 8±¥‡Èã•„_]·à}
+¦ ®Ò‰¬8İ–ÎÂbGÃò;AşL¨Ê¢¾œJU«ÜWlyş£û	tjŠâS¾İ65¹3ÉE§æi‡ò¤wEn»ÿà•Ş˜šhl*órâı<æ”	: C5£›fèbÍŒ0¥$»VìˆúßãsÜ3g¥eÁÒêÀ3»T©–ÒìVäk‹hq©9q”øì¬s‚¸\Û¢óĞ’©S°öÿI|ÜƒD}\òwSø%/õÊŞFiÚJèÚâït€”–DE”Öz¿Rq‡ÆòŠ?5fÏeÅ]·TÚÍE´¶2˜Õìü‹á#Ãâ¦õY]Gâƒâ¦{
+†wï
+l2¦åL.C…·mÎ™óÑĞ(J~Ä€øÙÒ2Wtv–}«d±ìÍHJkõ9„†‚N¥àÈ&B°í‡ìSù=?rû‡ŠïfÔéÇÏèµ3¨”²cM>eåÄÀ/Ï¹01"?ï±ßÂMF…4!‘ŸKcPºs¡<+Â%‹áo~"¡Q+#~ÎsTX,:5B†\­Î{£ßH5úœˆd\e¨ec91Öõ[ØA*"•#o÷@Ü‹tEo?dõdPN¸š§õ²{·B:A/²ŸÀÁÀW•]M#wr‘õÄlpz*r½„³#Y…ùÍî4âó±€Å<â X[) üÛ<ø&¨Óáë±Âİ6ÈÁOÙV¼£Õd\AF¯ ßå[cÎ!>Õ?ˆé	œ&mÆ¥w…¶æZ”U×Ôe–oùMıP¯œ÷»·¹”-¼[˜róßÿH†Şëmrí›ˆÃ®?½Í†ù6dşs™Ñ©FCòMÑáïi_ä@ät_çM×¼q¹I›£­[+ÂÑï0ğ˜Ûa³ZØVòù
+ZØ”¹F¢´Ûv9tã´ûÊáí—Q®6BXm0±ŠN¿˜Ç@^…eŞÙrQ=.îkÊDzH„N“•W€óÀ¦GŠİ\¹g.õÅLğ–°‡)Ü³ö#âïÅÒWP—„‡Kê~‹¢TÒzl<Éı igûÊùÒÖŠjÕ³Bñç¨ĞšÑTÕ‡âl/ÍæIgÆØè³ŒÍ¸óÜ{áFôòå+óGİ±£ë,ÅÊü§¥·ad¦Ç¢ùØWQKºZ8e–€$˜h¤2lœ|C
+uuÒ–,eÏØ°püõ%¨A9¦eæ•à=oRúŠ5Å!3UÚ‡KªÕX©_=ŸÂŒ„(ø¯A‘ÌSF’©á#X9#hÙ­}T¦X'Ò~&°v@Y‰Zµ¯ÈGëv¨Dú8vôƒüpCõúNC½<{ù`FÎO€•Ú‚Æ(š¼ÜQĞŠ
+·a–Ç²XC¡·úAï4†Æ‘ÉcŠÕÔ\Š¨†)­¶kTùÍö#ª¢Æ™Œ­sXÀ#ê‰3IåÚìB;(#"¦‚â»Õn²?Ñ)ı@li„&Z¬‚WCÄˆ'\m¯ÌJÚ€ˆí…©üÊ%¬m2MaÈ$œÕrŸü9kG“Ã¼ŸúË"¬#È€Ä‡@cªUƒ2aÒ
+¤îvàcoFkêDÇ”L-)JOÙ7†ƒéÆÇ?œW“@vÜSeNlÇÉVJ¼ÇC%¥.Ä
+´£Ò–	íDX|/AZ^ÏêØÑöåÀêİªrRKn”·›Ü•Ü6Çœ¬ÿ"#€ÜnF —‚òô5§ÌUo¤>ÛˆÜ¶£§iùuxÄ²¤ğ¡UµCçFÕñu»¸‰L§â¦¹®ŞCó&ÿ[€¶Ñ_v†MÎÂ|_´5/ğùP¨&
+zŠ:GJüÌ+ÎHtæ³× 6°|ÃÚÍ}ò§vhU3’»¥+2¨S•¤&M¶[yj…LJõe&L‘‘íÌH¤”ği0ªå¸?jş•6E†W^­ô<&VF2€3H’ÇÅîîÜÑİ’}Ğ¥òÛ?mÏé›QYñ#ãkÛ¾Íˆ“¡¬®¿JõÕ]&’ÍORò 7°?_uQé_Çg9ñ·dç”öî…çøœâÃ²p&…pƒ´)FrF£Kºëı1]_ùĞÖˆĞö±daò>q úå3–b;kô×¿Ëèá¶OÛû0‡vŠ˜j³Æ,"^<Tó'ŒE&;µ¨åaû=8£x‘Æ+½t—N¯ÆKË‘”ó;ÖDQ‘Åk¢ùİDnÂH™£BşßŞ³Á*Ô‰s!…ĞèÊÓKTTJ±çR$2ÇK4p°‰ Ã|a¬ô\˜fı¦ÛµÚÇyP.u >g2'Ywè¹iíéØ¤ğÿ‹"b‡*2k®.ÏÃÚàò£Q±ÊqoN±*{×>¡Ê$Ê×†_:¾ˆ–Í¹£÷©`!òP|³5¯ıO‹¤Y ,—ó›¤üÇ-^8¦\,ÊÇW‡Œ#êU€ °ÑNv‡™ãú–R]Ò¼ÓÈÔãBhÅÉE”ÏçÑÇM –«x"—¹ÔÂ¡éCß>æjE¢ú¢²5!o7¦O
+…4jÖ'ú"	bgmm?Éiø½¾qŞ!%5ÌBI£ºÂ
+Ë’ïÊ'e³CòûD­LİA5¢­»„Õ8ÿªrbñªÇŞ
+ñT˜*˜Td¡š,2ÚëÉßQä6â¨Íh¬2Uİ¦
+ë+Ìè— ~}¬ê`=^\AqI´€Ûm>m.MXÖyh¿šğ?çh©\SƒIhd¹I
+¥T*G‹²ÇŸDæ9Íêäs­<	¢öÛp´r×‹åÛt©éØÍ“Èûfä“=é«.&}íL…ÇCÔ.`Z¾¦ê£¯şøˆFy½—q†`"o€pÃÍÜw‰Q'Ê+NÎkäwP?‚ˆkÉ—cÜA¼Qs=X­{óR(ã¥% Æ„Íàğáß-8¦dêãqÄxô’rß£´à¼İÚô³Ëö&[Öğ°¡¯Ş½.&Ïğ~]n+åël“77Ok,ÏO[©-bA§6ÿï0Â¥ø\“a_ ÃC¦‹Ô*:µ–ºÑStÓ™¼Íò•ı[<úù–¬­÷‚qX³šÇ1˜İ–Byåâ×ò-Ë¦i0úó"u›P.[Òiáö³Õù/N‰tj4¥²·3Îúâ
+è±åˆlÀ÷&ŞÛÉÅËq‘{e•Sˆš«œ¶«sôLZ{Õ	¥–\³ÒâóË`´Äæ‹¼öfïùŠoTĞ[fƒ”ÖĞ„¾—hv´a)qëı«á
+ıïI€1–·Wë-ÚzJ•Gşğ)_?¿ÖĞğ}¸Ê¢İM'˜œ„Ô>bI•H‰©ò„W?~›ñŠaì:ÿŸª'!’œv®Åa­ˆWüGûB[GQ¨½VDtédJÆ†ªi¦"‹ÚmãLëËë•ìxÉÒœÃ„a#y2m4ˆ5†P\’yğÁCàš¨ÌHæäÆşˆ^u}>+:àxÑÖ%#è¥Óg‘FÁÅnFG:»àÈãß17ØÅ!lÚj6_’—‹¤ı•YhªÖr”¦øÖm +Y¬ŸÈ±J¥ÒòPãŠ¤ò*„qº­•AÙçWñqE!)'jÏ¶€&µF»üxs"Vå´í÷ó–LØÃÏéê!ş•ğg_MÊmí?Œ?Ç°ÚèØ”Ò*®‰ßô‹;Âº§;†®@&3†|K1–è‚Çé©ôS›Œaİ–Á$\§øâG*áÜMüûÍqÇµ]ÅxW·A^~Y³‰–û£LŒË4úw”â0yÀ![öì@M0¸§[­÷1¥
+~¼¡"e³vÇúJ;ï~¥dì•|§ÑëfkˆA”ÄÄ(òkSU…›nªôÙ¼šx¤0ÊĞıÇ•mÈ‘
+ş†h¸&ìWGâ>MoÆg?{¡ü-uà†0¨4[u³¢s¦ÄOÌ9n½ğ?&aW?›ô¬S•¯ÏRaÍeÅ.¬!µQuŠmŒBBrÊÊ¸Û:PIyù‚h¹“İaˆ$^ÀçgU¶œrjû:‰{Ó'êZekËA·ˆ¯ö: ©×R]3`õïÂeNz{,6”Lbæè’¬¾8}7 âj•–¡rœ‚~À½¨LIğÒĞïİ#ˆÌ†¶W‰1Í˜ü~8'õ—İn¾xTÀ€Ÿ.  «‘õ¶0Òz†Ù…X7³*’Ql?òOÑw_[øw[¦ı…®ú©kß†bgˆö%ÅÅuåÕúÃgÑ\ÜÅÍûz#¨ÿÿ¿ÿKeó"N —¸:*%ú£±#õŠ¡eœÆÙô/m£y+¸£ûß•Šîş	¿ø¿WîIG+~ªÈsÒ„ ´6‹£›m„æ1²•,ÜòˆĞ«öÛĞò¸ÉLŒ	giô¾ÈëhJf)dK”fgz¿`G@m,qNbô˜Tá>­ñ> A†•3÷+Ù¦Ğ¥<-Æfñ öóÍ"“{P8—©ÀÅYjéßQ<ô–\²Âtí®å®©ªnİD¾óÑu,‘¥È¾¯×‘Eñ¿fQ]C(ZÕCôO}ÍÂZío7Já+»´_jSĞ,ú˜ËˆkFí3şÒ¢'=ˆ,qß&âAÎBç ‰´ÅÜ™1°ƒĞ£/²»úQ[­Ç'z¾´‡P¥ó]Ñ3J#ï~‡“Ní~(ßs¶h·@ A©}ˆOCè|¶ÔÖnš£ñ0kì3XN ¿x pí&±3ì/úH±Mà©YÕU°1èÙ1Ê¶ù½!ÜÇ]òP¶^ùâgØ÷õ—¡€PMÑ•LŸ Q´§íññÒwæ¯
+j_ïü_x(kxé \¼tJ'š'#4lA­‡›•í…Ìbl×2>tXç$ŒÚtÚ×(x(S‡L,Ù•àˆ/î=uÌ*TOá™½bå§S˜õS^NcèS#ZİÊéx›®àêìr›^¥¢òŒG/ô»oû
+~êv`êŠğKtº zøÜ÷ië@ÅwŒ:ìPÈÜ"Oò$&à
+'¶¬¥1ãbá,†Í)•Q2DÔïJ¿«ó™YùŒC¾gÚà{Ç€ôßç)ëQâ>T†Á¤"1ÈF/êƒ›1‡›Bpu÷óø#ú2TUHâò0Ù<zAPàË%ğX*f¾Ì¶Ãœ‰t µFšè³vôX¶‘Üw>­É]u/†°ã2UÓğ-œ(ĞN’nOÚég:ÔÉë”½Qİ©+ë^ë˜ãf4…Ø	g/krdĞÏø­Ş€›u—ûtv?_h$ÂD ì,²è×ÕV0±/İº/ÊäoúJY³ –(ÔãwÁrãËÅÂó/¯®õ¯õ,Òv~0kå+—3ï“­9/ƒ`tD¹.`#$##ŠÀMúÑÑJ1<iI÷³§¯Pí%ñßÒŸ6X¨)s‘fÖ#	Ähıx¿ø"Ğ¶i²öå””€Tê wh¹ ù‰8$İ·ó¬ìY.î²Gˆ^ëpàµ]å™©Düs–Î‹]Z¼ƒÂËòÃ!¦#&´Y/ZíZÜİö2n$hö¡›	$`Ï.ÅÒ¥ß‘Ş×'İ!İ˜™ç:_:óÒ"ÚˆºÒx%ø8DèìDGÙ i;;èÓóİıàÅ/¡‰†GµÿMLÎhÊR•P$ûæß•ºa}n·3ß_jŒB@åÎµ±ˆ]4ŒÂyjëëwæpÍ2zS'.Tüñ^MÇa|\ØÈË%ç@Mñd%ÊÄGó+T/Z¦ª¼ş¸‚ØÓ
+ÆÜÚ¹DË£<±†çŞ×ûpzô¥•VfF¸s­2æaK|H¬Æ<ÙA”û˜w²:‹Œe M­²9©"BBTíZ•°5	/»—¡/©>—İŠ^ÿOÌ{¾B4Vé+ÈœË?É†ó:"=Jl…·Á){ t…ÚÎ]ïRuÌã›¢´rˆ9—|+ïı† µ„vÍ,ùA>ôo†‘»)¿éVÉËšFA¥!Û<PQ·ú¿ŸÁ¥ğş?u1½«»½:" Bö¢¶;Y_½1“LÀöE5Ş¨Á9²mŸŞîò¾pØâ#ƒ˜tş¥s,ßıHüÖí"’Xè°ì:ª} äãDWÙ§n#ªa¹Ïlïrşh•]5¡¸T€j!jüş­½ĞÃ¡9Ø_WØ/¥£ÿ½¬}ôÉO’œo:òøÏ`HÖxbK2q„@°²›PÎèEQ<ÑÍÃ²9)Ü˜pM¦Ù€ Şënùy»Ùš5gkĞ~ÍÕfÕ:”NùÏ«u)Öïá*«t	qeB®,ÀFÕ—uiàß­³E“”À¤à­¤Ì	œ‚’£˜ÄŞu¨¹?£áJ.VÔ<¾<´¶>ÓÉ¯Sší;o¡ŒGŠt±"Ö¥ö;ÅV¨Ö4ü«ªHÀÒC¥OüÎ¹İ¬ôş›(ıY;»UJ»ŞÓT'R½Ç§»fæ’óÜy0{Œ¢7Dô…Ğµ²;„íòSk÷ıãKNÖ€Š2%V3wìÏ6èº"‘«x>›\z3±ºüwO™Cz¿Ï;7ÙÇ[öÏŒLøœùmêà@õÔyW\kÖ2ï4`=³_ÕóJ°¾şä|ëÄƒP
+
+9İ›¬Îwy¿6Ø¤ñ¼/–kì‰$Ø`bÙ»,=ì×$,­g€9À9õ©–Éx×r¿–ydhFÄ¯I‘G	º›Æ¤ğhºîIÆÒE~
+;ÖÑ¯ú¶Ÿÿ“@Šÿ¶ø‹˜êMö¢E´•A´²œ‰Uj½Ñ>B8P­tÅSïœ§9¨âÁ¯	·“BÚp“Açæµ(Iô÷²Lze¡Ïb”Åşh^üIÜ¾R¡Rõ¢¾Ñ’»’ôOú£yÇÇ§+†j§‘næQÆkŠ8í±^_D²WŸLIôÛYÇv†>C>Eœİ+= yÁ2˜‡=	ñ¥Ö¢»ÿG«3ÍÁ…¢ñÇ¨wµÂªj‹oc¬*¤„#¡*aj#İ¤}ºİÚÌP—CÿÀîg>Ü¢µjÂU":Ï¼h£D£ÿVğOÙ¾õ,Ù¡¾*:²~–ˆ ’t€ˆ/&MÙçªæòv,å(ÂŞ·'8ãÑ¿¢#g;m)õ{PâvÌÃ6WÎ¹{¨©Kˆá»ÚJH½ 1OSFt›&Ûş¯˜%ª¹Äá—î——
+vÖ6»‚»³5ÄîêhnôEèÒÆ'h›\øt’!ÇÏòÕù‚âV]QÚ 9ça\|$ó½„¶Ü0qK&ßNğˆ)™ó|¯b“CKÓÙgonõJ_Ñm5HÚo´>Òî×Ó°~ÁfïòÆO1G,Çxx2{„éè;VZ‘#äi¦Î<3B!+|`p?"P¨X&Ã†õ–£í’P³Ç¼F¥}‚½®­–h_ªrc±æ×”yh2Æeºnj>¼ö¯Ášoö”üÚ½;Ó&¿¨i |Ğêû…½ŸğLæªş—¾×!ANbx¤ó‡°‚'èúûY‚nŸã5ˆ×EÑ÷»ÿÏôq’ÌÇ{„Îÿš^EÓÃ	7`¸22Ètrù"ıT  ¨¦3¢zôä9i„’RÛµ†Q	Ã~Ö7T}ßvñÑ–»ô;Éœ'ë’i9?èbÈDûëŒ´ìE‡wkÄ¸S{2ÈG+ìwéøuÜsñØút%ÕÌ™ÅòŞ/zéµÓÿĞ².ªw2³N¹g¨ˆ sE#É#ÇøF¼F 0åºX±.´^*AvŠ§«¢<‰ËT|—eáJñ½Ñ‚G’@0bT™ëÎ`iëÜõ¨ŒBª¸º`« ])PLù>cÍÛòX4İa¸1‰=¶t«÷q_Å’¾Ê2CºÜŞÙÅØÚŠúåÆı+_ç¹ÑcÔÜªKí¯jÓ~ÙĞs
+óõ.GÌ55RlÍ”ö§Ê‹¸•Æ¸ e•q@ù/Í…zUc­r²gÜ"9>‚‘Ÿ„á°şÑ¯pRZño…fq»1ÒqQDYGâöqÎ’~^î`w˜l·:šÕ8”±ØáWÁ İv—öe0¨¡×ÀNÛÚcÒ‘–ÇúË!›Âfsá#“ä®¤ÌšŒGŞ¿Ö}9jã‰¸]qm'Í	”•Ú
+Äb/A(,Åê Ê-ş³!ŒQT*ÿY+´#`®3³	Ö%øùßg¥ĞwjÚf÷RgãúXXÛ\¬Bk}YD×’şì¥'®ø>úw¯ô	í¯©0<º–cÌ¸¼cá$“cu3GbÒ>çAğ`%„®˜‡¸ª|ù‡	-RÊ¸Ş=f|†ÆT(æ9T¬ßÌ±IÊ×ÏÕüëBİ¬7µQ´é€æ|LĞv'…¿ñ¤Ôo¹yŒ·ÙyÑ¤S\>Û¢u> 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ 	
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿusing System.Text;
+using ItbEditor.Core.Fdt;
+using ItbEditor.Core.Util;
+
+namespace ItbEditor.Core.Dts;
+
+/// <summary>Result of a DTS compilation.</summary>
+public sealed class DtsCompileResult
+{
+    public FdtTree? Tree { get; init; }
+    public List<DtsDiagnostic> Diagnostics { get; init; } = [];
+    public bool IsPlugin { get; init; }
+    public bool Success => Tree != null && !Diagnostics.Any(d => d.Severity == DtsSeverity.Error);
+
+    /// <summary>Serializes the compiled tree to a DTB blob.</summary>
+    public byte[] ToDtb(int padding = 0) =>
+        FdtBlob.Write(Tree ?? throw new InvalidOperationException("Compilation failed"), new FdtBlob.WriteOptions { Padding = padding });
+}
+
+/// <summary>
+/// Device tree source compiler, compatible with dtc syntax: /dts-v1/, /plugin/, /memreserve/,
+/// labels, &amp;label and &amp;{/path} references, /bits/, /incbin/, /delete-node/,
+/// /delete-property/, /omit-if-no-ref/, expressions, overlays (__fixups__, __local_fixups__)
+/// and __symbols__ generation.
+/// </summary>
+public static class DtsCompiler
+{
+    public static DtsCompileResult Compile(string source, string? filePath = null, DtsCompileOptions? options = null)
+    {
+        options ??= new DtsCompileOptions();
+        source = DtsPreprocessor.StripBom(source);
+        var diags = new List<DtsDiagnostic>();
+        string text;
+        SourceMap map;
+        if (options.Preprocess)
+        {
+            var pp = new DtsPreprocessor(options, diags);
+            pp.Process(source, filePath);
+            text = pp.Output;
+            map = pp.Map;
+        }
+        else
+        {
+            text = DtsPreprocessor.StripComments(source.Replace("\r\n", "\n"));
+            map = new SourceMap();
+            int lines = text.Count(c => c == '\n') + 1;
+            for (int i = 1; i <= lines; i++) map.Add(filePath, i);
+        }
+        map.Attach(text);
+
+        if (diags.Any(d => d.Severity == DtsSeverity.Error))
+            return new DtsCompileResult { Diagnostics = diags };
+
+        var parser = new Parser(text, map, options, diags);
+        try
+        {
+            parser.ParseFile();
+            var tree = parser.Finish();
+            if (diags.Any(d => d.Severity == DtsSeverity.Error))
+                return new DtsCompileResult { Diagnostics = diags, IsPlugin = parser.IsPlugin };
+            return new DtsCompileResult { Tree = tree, Diagnostics = diags, IsPlugin = parser.IsPlugin };
+        }
+        catch (DtsSyntaxException ex)
+        {
+            var (f, l, c) = map.Locate(ex.Position);
+            diags.Add(new DtsDiagnostic(DtsSeverity.Error, ex.Message, f, l, c));
+            return new DtsCompileResult { Diagnostics = diags };
+        }
+    }
+
+    /// <summary>
+    /// Parses a single property value written in DTS syntax (e.g. <c>&lt;0x1 0x2&gt;, "text"</c>)
+    /// without references. Used by the property editor.
+    /// </summary>
+    public static byte[] ParsePropertyValue(string valueText)
+    {
+        var src = "/dts-v1/; / { __v__ = " + valueText.Trim().TrimEnd(';') + "; };";
+        var r = Compile(src, null, new DtsCompileOptions { Preprocess = false });
+        if (!r.Success)
+            throw new FormatException(string.Join("\n", r.Diagnostics.Where(d => d.Severity == DtsSeverity.Error).Select(d => d.Message)));
+        return r.Tree!.Root.GetProperty("__v__")!.Value;
+    }
+
+    // ------------------------------------------------------------------ model
+
+    private abstract class Seg;
+
+    private sealed class BytesSeg(byte[] data) : Seg
+    {
+        public byte[] Data = data;
+    }
+
+    private sealed class RefSeg(string reference, bool isPath, int pos) : Seg
+    {
+        public readonly string Ref = reference;
+        public readonly bool IsPath = isPath;
+        public readonly int Pos = pos;
+        public uint Phandle = 0xffffffff;
+        public bool Resolved;
+        public string? PathValue;
+        public int FinalOffset;
+    }
+
+    private sealed class DProp
+    {
+        public required string Name;
+        public List<Seg> Value = [];
+        public List<string> Labels = [];
+        public bool Deleted;
+        public int Pos;
+        public byte[]? Final;
+    }
+
+    private sealed class DNode
+    {
+        public required string Name;
+        public DNode? Parent;
+        public List<DProp> Props = [];
+        public List<DNode> Children = [];
+        public List<string> Labels = [];
+        public bool Deleted;
+        public bool OmitIfNoRef;
+        public bool Referenced;
+        public bool HadLabels; // dtc keeps deleted labels in the list (affects -@ quirks)
+        public uint Phandle;
+        public int Pos;
+
+        public IEnumerable<DNode> Live => Children.Where(c => !c.Deleted);
+        public IEnumerable<DProp> LiveProps => Props.Where(p => !p.Deleted);
+
+        public string FullPath
+        {
+            get
+            {
+                if (Parent == null) return "/";
+                var parts = new Stack<string>();
+                for (var n = this;

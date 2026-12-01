@@ -5,7 +5,7 @@
     <!-- Generated: keep keys identical in all languages -->
     <sys:String x:Key="Add.Attach">Добавить ссылку на образ в конфигурацию по умолчанию</sys:String>
     <sys:String x:Key="Add.File">Файл данных</sys:String>
-    <sys:String x:Key="Add.GzipNow">Сжать gzip сейчас</sys:String>
+    <sys:String x:Key="Add.CompressNow">Сжать сейчас выбранным методом</sys:String>
     <sys:String x:Key="Add.Title">Добавить образ</sys:String>
     <sys:String x:Key="App.Title">ITB Editor</sys:String>
     <sys:String x:Key="Cmd.BuildIts">Собрать из ITS</sys:String>
@@ -18,6 +18,44 @@
     <sys:String x:Key="Cmd.Recent">Недавние</sys:String>
     <sys:String x:Key="Cmd.Save">Сохранить</sys:String>
     <sys:String x:Key="Cmd.SaveAs">Сохранить как</sys:String>
+    <sys:String x:Key="Cmp.ColLeft">Слева</sys:String>
+    <sys:String x:Key="Cmp.ColPath">Узел</sys:String>
+    <sys:String x:Key="Cmp.ColProperty">Свойство</sys:String>
+    <sys:String x:Key="Cmp.ColRight">Справа</sys:String>
+    <sys:String x:Key="Cmp.Compare">Сравнить</sys:String>
+    <sys:String x:Key="Cmp.CompareDocument">Сравнить этот документ с файлом…</sys:String>
+    <sys:String x:Key="Cmp.Comparing">Сравнение…</sys:String>
+    <sys:String x:Key="Cmp.CompileFailed">{0} не компилируется:
+{1}</sys:String>
+    <sys:String x:Key="Cmp.Copied">Отчёт скопирован в буфер обмена</sys:String>
+    <sys:String x:Key="Cmp.CopyReport">Скопировать отчёт</sys:String>
+    <sys:String x:Key="Cmp.CurrentDocument">&lt;текущий документ&gt;</sys:String>
+    <sys:String x:Key="Cmp.Done">Сравнение завершено: отличий {0}</sys:String>
+    <sys:String x:Key="Cmp.ExpandDtb">Сравнивать встроенные DTB по узлам</sys:String>
+    <sys:String x:Key="Cmp.Failed">Не удалось сравнить</sys:String>
+    <sys:String x:Key="Cmp.FileNotFound">Файл не найден: {0}</sys:String>
+    <sys:String x:Key="Cmp.Filter">Фильтр отличий</sys:String>
+    <sys:String x:Key="Cmp.HeaderChanged">Изменён заголовок</sys:String>
+    <sys:String x:Key="Cmp.Hint">Узлы сопоставляются по имени, поэтому другой порядок узлов или свойств различием не считается. Внешние данные FIT (mkimage -E) сравниваются по содержимому; исходники компилируются с папками include из настроек.</sys:String>
+    <sys:String x:Key="Cmp.Identical">Отличий нет: деревья идентичны.</sys:String>
+    <sys:String x:Key="Cmp.IgnorePhandles">Не учитывать значения phandle</sys:String>
+    <sys:String x:Key="Cmp.Left">Слева (старое)</sys:String>
+    <sys:String x:Key="Cmp.NeedTwo">Выберите два файла (или текущий документ) для сравнения.</sys:String>
+    <sys:String x:Key="Cmp.NodeAdded">Узел добавлен</sys:String>
+    <sys:String x:Key="Cmp.NodeRemoved">Узел удалён</sys:String>
+    <sys:String x:Key="Cmp.NoDocument">Нет открытого документа.</sys:String>
+    <sys:String x:Key="Cmp.PathHint">Файл DTB, DTBO, ITB/UB/FIT, DTS или ITS</sys:String>
+    <sys:String x:Key="Cmp.PropertyAdded">Свойство добавлено</sys:String>
+    <sys:String x:Key="Cmp.PropertyChanged">Значение изменено</sys:String>
+    <sys:String x:Key="Cmp.PropertyRemoved">Свойство удалено</sys:String>
+    <sys:String x:Key="Cmp.Right">Справа (новое)</sys:String>
+    <sys:String x:Key="Cmp.SaveReport">Сохранить отчёт</sys:String>
+    <sys:String x:Key="Cmp.Summary">Отличий: {0} — добавлено {1}, удалено {2}, изменено {3}</sys:String>
+    <sys:String x:Key="Cmp.Swap">Поменять</sys:String>
+    <sys:String x:Key="Cmp.Title">Сравнение деревьев устройств и образов</sys:String>
+    <sys:String x:Key="Cmp.UImageNotSupported">{0} — это legacy uImage; сравнивать можно только деревья устройств и FIT-образы.</sys:String>
+    <sys:String x:Key="Cmp.UseDocument">Текущий документ</sys:String>
+    <sys:String x:Key="Cmp.UseDocumentTip">Сравнить документ, открытый в редакторе, вместе с несохранёнными изменениями</sys:String>
     <sys:String x:Key="Common.Add">Добавить</sys:String>
     <sys:String x:Key="Common.Apply">Применить</sys:String>
     <sys:String x:Key="Common.Browse">Обзор…</sys:String>
@@ -39,6 +77,7 @@
     <sys:String x:Key="Diag.Error">ошибка</sys:String>
     <sys:String x:Key="Diag.Info">инфо</sys:String>
     <sys:String x:Key="Diag.Warning">предупр.</sys:String>
+    <sys:String x:Key="Dlg.CompareFile">Выберите файл для сравнения</sys:String>
     <sys:String x:Key="Dlg.ExportIts">Экспорт описания образа (.its)</sys:String>
     <sys:String x:Key="Dlg.ExportValue">Экспорт значения свойства в файл</sys:String>
     <sys:String x:Key="Dlg.ExtractAll">Выберите папку для извлечённых образов</sys:String>
@@ -159,7 +198,7 @@
     <sys:String x:Key="Fit.RemoveImage">Удалить образ</sys:String>
     <sys:String x:Key="Fit.RemoveSignatures">Удалить подписи</sys:String>
     <sys:String x:Key="Fit.Replace">Заменить…</sys:String>
-    <sys:String x:Key="Fit.ReplaceCompress">Заменить со сжатием gzip…</sys:String>
+    <sys:String x:Key="Fit.ReplaceCompress">Заменить со сжатием…</sys:String>
     <sys:String x:Key="Fit.SaveOptions">Параметры сохранения</sys:String>
     <sys:String x:Key="Fit.SetDefault">Сделать по умолчанию</sys:String>
     <sys:String x:Key="Fit.ShowInTree">Показать в дереве</sys:String>
@@ -186,11 +225,12 @@
     <sys:String x:Key="Info.Nodes">Узлов</sys:String>
     <sys:String x:Key="Info.Properties">Свойств</sys:String>
     <sys:String x:Key="Info.Reserved">Резервирований памяти</sys:String>
-    <sys:String x:Key="Msg.AlreadyGzip">Файл уже сжат gzip. Сжать ещё раз?</sys:String>
+    <sys:String x:Key="Msg.AlreadyCompressed">Файл уже похож на сжатый {0}. Всё равно сжать методом {1}?</sys:String>
     <sys:String x:Key="Msg.BadNodeName">Недопустимое или повторяющееся имя узла: {0}</sys:String>
     <sys:String x:Key="Msg.BadNumber">Неверное число для «{0}»: {1}</sys:String>
     <sys:String x:Key="Msg.BadValue" xml:space="preserve">Неверное значение:&#10;{0}</sys:String>
     <sys:String x:Key="Msg.BuildWarnings">Предупреждения сборки</sys:String>
+    <sys:String x:Key="Msg.CannotCompress">Выберите метод сжатия (gzip, lzma, lz4, zstd или bzip2); «{0}» не поддерживается.</sys:String>
     <sys:String x:Key="Msg.ChooseFile">Выберите файл данных.</sys:String>
     <sys:String x:Key="Msg.DecompileFailed">Не удалось декомпилировать дерево устройств: {0}</sys:String>
     <sys:String x:Key="Msg.DeleteNode">Удалить узел {0} со всеми дочерними?</sys:String>
@@ -214,6 +254,7 @@
     <sys:String x:Key="Msg.SinglePartOnly">Несколько частей допустимо только в образах типа multi и script.</sys:String>
     <sys:String x:Key="Msg.UnexpectedError">Непредвиденная ошибка</sys:String>
     <sys:String x:Key="Msg.UnknownFormat">{0}: неизвестный формат. Поддерживаются: FIT (.itb/.ub/.fit), DTB/DTBO, legacy uImage, DTS/DTSI/ITS.</sys:String>
+    <sys:String x:Key="Nav.Compare">Сравнение</sys:String>
     <sys:String x:Key="Nav.Dts">Редактор DTS</sys:String>
     <sys:String x:Key="Nav.Fit">FIT-образ</sys:String>
     <sys:String x:Key="Nav.Hint">Перетащите файл в окно, чтобы открыть его.</sys:String>
@@ -222,7 +263,7 @@
     <sys:String x:Key="Nav.UImage">Legacy uImage</sys:String>
     <sys:String x:Key="Recent.Empty">Нет недавних файлов</sys:String>
     <sys:String x:Key="Set.About">О программе</sys:String>
-    <sys:String x:Key="Set.AboutText" xml:space="preserve">ITB Editor {0} — редактор образов U-Boot FIT (.itb/.ub) и legacy uImage со встроенным компилятором и декомпилятором дерева устройств.&#10;Написан на чистом C# (.NET {1}, WPF, WPF-UI); внешние программы вроде dtc или mkimage не нужны.&#10;Поддерживается: FIT с внутренними и внешними данными, хэши crc32, crc16-ccitt, md5, sha1, sha256, sha384, sha512, gzip, импорт/экспорт ITS, препроцессор DTS (#include, #define, #if), метки, phandle, оверлеи и __symbols__.</sys:String>
+    <sys:String x:Key="Set.AboutText" xml:space="preserve">ITB Editor {0} — редактор образов U-Boot FIT (.itb/.ub) и legacy uImage со встроенным компилятором и декомпилятором дерева устройств.&#10;Написан на чистом C# (.NET {1}, WPF, WPF-UI); внешние программы вроде dtc или mkimage не нужны.&#10;Поддерживается: FIT с внутренними и внешними данными, хэши crc32, crc16-ccitt, md5, sha1, sha256, sha384, sha512, сжатие gzip, lzma, lz4, zstd и bzip2, импорт/экспорт ITS, препроцессор DTS (#include, #define, #if), метки, phandle, оверлеи и __symbols__.</sys:String>
     <sys:String x:Key="Set.AddFolder">Добавить папку…</sys:String>
     <sys:String x:Key="Set.Appearance">Оформление</sys:String>
     <sys:String x:Key="Set.Compiler">Компилятор дерева устройств</sys:String>
