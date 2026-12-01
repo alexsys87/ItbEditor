@@ -238,7 +238,12 @@ public partial class DtsEditorView : UserControl
             return;
         }
         if (version != _textVersion || !AppSettings.Current.LiveCheck) return;
-        _liveDiagnostics = result.Diagnostics;
+        _liveDiagnostics = IsFragment(path)
+            // a .dtsi or header is not a device tree of its own: labels and nodes come from the board that
+            // includes it, so only syntax errors mean something here
+            ? result.Diagnostics.Where(d => d.Severity == DtsSeverity.Error && d.Code == null).ToList()
+            : result.Diagnostics;
+        result = new DtsCompileResult { Diagnostics = [.. _liveDiagnostics] };
         int errors = result.Diagnostics.Count(d => d.Severity == DtsSeverity.Error);
         int warnings = result.Diagnostics.Count(d => d.Severity == DtsSeverity.Warning);
         LiveText.Text = errors + warnings == 0 ? "✔ " + Loc.T("Dts.LiveOk") : $"✖ {errors}   ⚠ {warnings}";
@@ -249,6 +254,9 @@ public partial class DtsEditorView : UserControl
     }
 
     private IReadOnlyList<DtsDiagnostic> _liveDiagnostics = [];
+
+    private static bool IsFragment(string? path) =>
+        path != null && Path.GetExtension(path).ToLowerInvariant() is ".dtsi" or ".h";
 
     private void OnLiveTextClicked(object sender, MouseButtonEventArgs e)
     {

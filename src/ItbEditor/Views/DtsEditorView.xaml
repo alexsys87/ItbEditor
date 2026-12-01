@@ -39,7 +39,10 @@
                 <ToggleButton x:Name="OutlineToggle" Margin="4,0,0,0" Padding="8,4" VerticalAlignment="Center" Click="OnOutlineToggled" ToolTip="{DynamicResource Dts.OutlineTip}">
                     <ui:SymbolIcon Symbol="TextBulletListTree24" />
                 </ToggleButton>
-                <CheckBox x:Name="SymbolsCheck" Margin="10,0,0,0" VerticalAlignment="Center" Content="-@ __symbols__" Click="OnSymbolsToggled" ToolTip="{DynamicResource Dts.SymbolsTip}" />
+                <CheckBox x:Name="SymbolsCheck" Margin="10,0,0,0" VerticalAlignment="Center" Click="OnSymbolsToggled" ToolTip="{DynamicResource Dts.SymbolsTip}">
+                    <!-- a TextBlock: in a plain string "_" marks an access key -->
+                    <TextBlock Text="-@ __symbols__" />
+                </CheckBox>
             </WrapPanel>
         </Border>
 

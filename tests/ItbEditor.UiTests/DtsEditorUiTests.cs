@@ -192,16 +192,24 @@ public class DtsEditorUiTests
 
         // a new property in the eeprom node
         int at = Offset(code, "reg = <0x50>;", "reg = <0x50>;".Length);
-        doc.Insert(at, "\n\t\tpage");
-        code.CaretOffset = at + "\n\t\tpage".Length;
+        doc.Insert(at, "\r\n\t\tpin");
+        code.CaretOffset = at + "\r\n\t\tpin".Length;
         code.ShowCompletion();
         Assert.NotNull(code.CompletionWindow);
         Assert.Contains("status", code.CompletionTexts);
         Assert.Contains("pinctrl-0", code.CompletionTexts);
         Assert.DoesNotContain("compatible", code.CompletionTexts); // the node has it already
-        await UiHost.Idle(200);
+        await UiHost.Idle(300);
         UiHost.Screenshot((FrameworkElement)code.CompletionWindow!.Content, "3-completion-properties");
+        UiHost.Screenshot(UiHost.Window, "3-completion-properties-window");
         code.CompletionWindow!.Close();
+        // a prefix nothing fits: no empty list
+        doc.Replace(at + 4, 3, "zzq");
+        code.CaretOffset = at + 7;
+        code.ShowCompletion();
+        Assert.Null(code.CompletionWindow);
+        doc.Replace(at + 4, 3, "page");
+        code.CaretOffset = at + 8;
 
         // typing "&" opens the labels, from the included file too
         int pos = code.CaretOffset;
@@ -245,6 +253,9 @@ public class DtsEditorUiTests
         code.GoToDefinition();
         Assert.True(await UiHost.Until(() => page.FilePath?.EndsWith("soc.dtsi", StringComparison.Ordinal) == true, 5000));
         Assert.Equal("gpio0", code.Text.Substring(code.CaretOffset - "gpio0".Length, "gpio0".Length));
+        // a .dtsi alone: only syntax errors count, the rest comes from the board
+        Assert.True(await UiHost.Until(() => page.LiveText.Text.StartsWith('✔'), 5000), page.LiveText.Text);
+        Assert.Equal(0, code.MarkerCount);
         await UiHost.Idle(300);
         UiHost.Screenshot(UiHost.Window, "5-definition-in-dtsi");
 

@@ -581,6 +581,12 @@ public sealed class CodeEditor : Border
         _completion = window;
         window.Show();
         if (result.Prefix.Length > 0) window.CompletionList.SelectItem(result.Prefix);
+        // nothing fits what is typed: no empty list
+        if (window.CompletionList.ListBox.Items.Count == 0)
+        {
+            window.Close();
+            if (explicitly) SystemSounds();
+        }
     }
 
     private void OnTextEntering(object sender, TextCompositionEventArgs e)
@@ -965,7 +971,7 @@ public sealed class CodeEditor : Border
         _editor.TextArea.Caret.CaretBrush = text;
         var view = _editor.TextArea.TextView;
         view.CurrentLineBackground = Freeze(new SolidColorBrush(dark ? Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x10, 0x00, 0x00, 0x00)));
-        view.CurrentLineBorder = null;
+        view.CurrentLineBorder = new Pen(Brushes.Transparent, 0);
         _colorizer.SetPalette(dark, text);
         _brackets.Brush = Freeze(new SolidColorBrush(dark ? Color.FromArgb(0x50, 0x90, 0xC8, 0xFF) : Color.FromArgb(0x40, 0x00, 0x60, 0xC0)));
         _occurrences.Brush = Freeze(new SolidColorBrush(dark ? Color.FromArgb(0x40, 0xFF, 0xD8, 0x60) : Color.FromArgb(0x40, 0xF0, 0xC0, 0x00)));
