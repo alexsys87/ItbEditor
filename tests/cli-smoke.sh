@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Smoke test of a published itbeditor-cli executable (trimmed single file): every command once, with
+# results checked against dtc, mkimage, dumpimage and fdtoverlay where those are installed.
+#   tests/cli-smoke.sh path/to/itbeditor-cli
+set -euo pipefail
+CLI=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+DATA=$(cd "$(dirname "$0")/ItbEditor.Core.Tests/Data" && pwd)
+W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
+cd "$W"
+export SOURCE_DATE_EPOCH=1700000000
+have() { command -v "$1" >/dev/null 2>&1; }
+step() { echo "== $*"; }
+
+"$CLI" --version
+
+step "compile / decompile"
+"$CLI" compile -@ "$DATA/overlay/base.dts" -o base.dtb
+cmp base.dtb "$DATA/overlay/base.dtb"
+"$CLI" decompile base.dtb -o back.dts
+"$CLI" compile -@ back.dts -o back.dtb
+"$CLI" diff base.dtb back.dtb -q
+if have dtc; then
+  dtc -q -@ -I dts -O dtb -o dtc.dtb "$DATA/overlay/base.dts"
+  cmp dtc.dtb base.dtb
+  dtc -q -@ -I dts -O dtb -o dtc-back.dtb back.dts
+  cmp dtc-back.dtb base.dtb
+  echo "same bytes as dtc"
+fi
+
+step "overlay"
+"$CLI" overlay base.dtb "$DATA/overlay/overlay.dtbo" "$DATA/overlay/second.dtbo" --libfdt-phandles -o merged.dtb
+"$CLI" diff merged.dtb "$DATA/overlay/expected-two.dtb" -q
+if have fdtoverlay; then
+  fdtoverlay -i base.dtb -o fo.dtb "$DATA/overlay/overlay.dtbo" "$DATA/overlay/second.dtbo"
+  "$CLI" diff merged.dtb fo.dtb -q
+  echo "same tree as fdtoverlay"
+fi
+
+step "build / extract"
+cp "$DATA/sig/signed.its" .
+cp "$DATA/sample.bin.gz" kernel.bin
+cp base.dtb board.dtb
+cp "$DATA/sample.bin" rd.bin
+"$CLI" build signed.its -o unsigned.itb
+"$CLI" build signed.its -E -B 0x100 -o ext.itb
+"$CLI" info ext.itb
+"$CLI" extract ext.itb -d out
+cmp out/kernel-1.bin.gz kernel.bin
+cmp out/fdt-1.dtb board.dtb
+cmp out/ramdisk-1.cpio rd.bin
+"$CLI" extract ext.itb -i kernel-1 -x -o kernel.raw
+cmp kernel.raw "$DATA/sample.bin"
+"$CLI" extract ext.itb --its src/re.its
+"$CLI" build src/re.its -E -B 0x100 -o re.itb
+cmp re.itb ext.itb
+if have mkimage; then
+  mkimage -f signed.its mk.itb >/dev/null
+  "$CLI" diff unsigned.itb mk.itb -q
+  echo "same content as mkimage"
+fi
+if have dumpimage; then
+  dumpimage -T flat_dt -p 0 -o dump0 ext.itb >/dev/null
+  cmp dump0 kernel.bin
+fi
+
+step "sign / verify"
+cp "$DATA/sig/base.dtb" u-boot.dtb
+"$CLI" build signed.its -k "$DATA/sig/keys" -K u-boot.dtb -o signed.itb
+"$CLI" verify signed.itb -k "$DATA/sig/keys" -s
+"$CLI" verify signed.itb -k u-boot.dtb -s
+"$CLI" verify "$DATA/sig/mkimage-signed.itb" -k "$DATA/sig/keys" -c conf-ec -s -q
+# mkimage -r marked all three keys of uboot.dtb required, so U-Boot boots no configuration
+if "$CLI" verify "$DATA/sig/mkimage-signed.itb" -k "$DATA/sig/uboot.dtb" -c conf-ec -q; then
+  echo "conf-ec must fail: uboot.dtb requires all three keys"; exit 1
+fi
+"$CLI" keygen -d keys -t rsa3072 k1
+"$CLI" keygen -d keys -t ecdsa384 k2
+"$CLI" sign ext.itb -k keys/k1.key --add sha384 --padding pss -o k1.itb
+# a new signature node changes what the k1 signatures cover: refused, unless k1 signs again
+if "$CLI" sign k1.itb -k keys/k2.pem --add sha384 --images; then
+  echo "adding nodes that break the k1 signatures must fail"; exit 1
+fi
+"$CLI" sign k1.itb -k keys/k1.key -k keys/k2.pem --add sha384 --key-name k2 --images
+"$CLI" verify k1.itb -k keys -q
+cp base.dtb keys.dtb
+"$CLI" add-key keys.dtb -k keys/k1.crt -r conf
+"$CLI" verify k1.itb -k keys.dtb -c conf-rsa -q
+
+step "compress / decompress"
+for t in gzip lzma lz4 zstd bzip2; do
+  "$CLI" compress -C "$t" rd.bin -o "rd.$t"
+  "$CLI" decompress "rd.$t" -o "rd.$t.out"
+  cmp "rd.$t.out" rd.bin
+done
+for f in "$DATA"/sample.bin.*; do
+  "$CLI" decompress "$f" -o - | cmp - "$DATA/sample.bin"
+done
+
+echo "itbeditor-cli smoke test passed"

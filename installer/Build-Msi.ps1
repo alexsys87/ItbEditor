@@ -1,4 +1,5 @@
-# Builds a self-contained x64 MSI from a published ITB Editor directory (the single-file exe).
+# Builds a self-contained x64 MSI from a published ITB Editor directory (the single-file exe, and
+# itbeditor-cli.exe when it is there: the install folder is then added to the system PATH).
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PublishDirectory,
@@ -125,6 +126,12 @@ foreach ($file in (Get-ChildItem -LiteralPath $publish -File -Recurse | Sort-Obj
         Id = $fileId; Source = $file.FullName; KeyPath = 'yes'
     }
     if ($relative -eq 'ItbEditor.exe') { Add-FileAssociations $component $fileId }
+    # The command line tool next to the application: its folder goes on the system PATH (removed on uninstall).
+    if ($relative -eq 'itbeditor-cli.exe') {
+        [void](Add-Element $component 'Environment' @{
+            Id = 'PathCli'; Name = 'PATH'; Value = '[INSTALLFOLDER]'; Action = 'set'; Part = 'last'; System = 'yes'; Permanent = 'no'
+        })
+    }
     # The Start menu shortcut is authored below with an explicit exe target and icon index.
     [void](Add-Element $feature 'ComponentRef' @{ Id = $componentId })
 }

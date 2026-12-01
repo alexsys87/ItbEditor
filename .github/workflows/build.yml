@@ -62,6 +62,20 @@ jobs:
           path: publish/standalone/ItbEditor.exe
           if-no-files-found: error
 
+      # The command line tool goes into the MSI next to ItbEditor.exe (its folder is put on the PATH).
+      - name: Publish command line tool
+        run: dotnet publish src/ItbEditor.Cli -f net${{ matrix.dotnet }}.0 -r win-x64 -p:PublishProfile=standalone -o publish/standalone
+
+      - name: Smoke test command line tool
+        shell: bash
+        run: tests/cli-smoke.sh publish/standalone/itbeditor-cli.exe
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: itbeditor-cli-net${{ matrix.dotnet }}-win-x64
+          path: publish/standalone/itbeditor-cli.exe
+          if-no-files-found: error
+
       - name: Install WiX and standard installer UI
         run: |
           dotnet tool install --global wix --version 5.0.2
@@ -92,4 +106,48 @@ jobs:
         with:
           name: ItbEditor-net${{ matrix.dotnet }}-win-x64-msi
           path: artifacts/*.msi
+          if-no-files-found: error
+
+  linux:
+    name: Core + CLI .NET ${{ matrix.dotnet }} / Linux
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dotnet: ['8', '10']
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      # dtc, fdtoverlay, mkimage and dumpimage: the smoke test compares the results with theirs
+      - name: Install reference tools
+        run: sudo apt-get update && sudo apt-get install -y device-tree-compiler u-boot-tools
+
+      - name: Test core and command line tool
+        run: dotnet test tests/ItbEditor.Core.Tests -c Release -f net${{ matrix.dotnet }}.0
+
+      - name: Publish command line tool
+        run: |
+          for rid in linux-x64 linux-arm64; do
+            dotnet publish src/ItbEditor.Cli -f net${{ matrix.dotnet }}.0 -r $rid -p:PublishProfile=standalone -o publish/$rid
+          done
+
+      - name: Smoke test against dtc, fdtoverlay and mkimage
+        run: tests/cli-smoke.sh publish/linux-x64/itbeditor-cli
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: itbeditor-cli-net${{ matrix.dotnet }}-linux-x64
+          path: publish/linux-x64/itbeditor-cli
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: itbeditor-cli-net${{ matrix.dotnet }}-linux-arm64
+          path: publish/linux-arm64/itbeditor-cli
           if-no-files-found: error

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ItbEditor.Core\ItbEditor.Core.csproj" />
+    <ProjectReference Include="..\..\src\ItbEditor.Cli\ItbEditor.Cli.csproj" />
   </ItemGroup>
 
 </Project>

@@ -5,6 +5,9 @@ name: release
 #   ItbEditor-netN-win-x64.msi              installer of the single exe (Program Files\ItbEditor-netN)
 #   ItbEditor-netN-win-x64-standalone.zip   the single exe, runs without an installed .NET
 #   ItbEditor-netN-win-x64.zip              the framework-dependent folder (needs the .NET N Desktop Runtime)
+#   itbeditor-cli-netN-win-x64.zip          the command line tool (also in the MSI, on the PATH)
+#   itbeditor-cli-netN-linux-x64.tar.gz     the command line tool for Linux (x64, arm64); single files
+#   itbeditor-cli-netN-linux-arm64.tar.gz   that run without an installed .NET
 #   SHA256SUMS.txt                          checksums the updater verifies downloads against
 # The version of the program is the number of the tag, so a copy built from it is not offered itself.
 # A pre-release and its final release get the same MSI version; Build-Msi.ps1 allows such
@@ -56,6 +59,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Compress-Archive -Path publish/framework-dependent/* -DestinationPath "release/ItbEditor-net$n-win-x64.zip"
           Compress-Archive -Path publish/standalone/ItbEditor.exe -DestinationPath "release/ItbEditor-net$n-win-x64-standalone.zip"
+          # the command line tool, also packed into the MSI below
+          dotnet publish src/ItbEditor.Cli -f "net$n.0" -r win-x64 -p:PublishProfile=standalone -p:Version=$env:VERSION -o publish/standalone
+          Compress-Archive -Path publish/standalone/itbeditor-cli.exe -DestinationPath "release/itbeditor-cli-net$n-win-x64.zip"
 
       - name: Install WiX and standard installer UI
         run: |
@@ -79,12 +85,52 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: release-net${{ matrix.dotnet }}
-          path: release/ItbEditor-*
+          path: |
+            release/ItbEditor-*
+            release/itbeditor-cli-*
+          if-no-files-found: error
+
+  cli-linux:
+    name: Release CLI .NET ${{ matrix.dotnet }} / Linux
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        dotnet: ['8', '10']
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Version from the tag
+        run: |
+          tag='${{ github.ref_name }}'
+          [[ "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]] || { echo "The tag '$tag' is not v<major>.<minor>.<patch>[-suffix]."; exit 1; }
+          echo "VERSION=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}" >> "$GITHUB_ENV"
+
+      - name: Publish, test and pack
+        run: |
+          n='${{ matrix.dotnet }}'
+          mkdir -p release
+          for rid in linux-x64 linux-arm64; do
+            dotnet publish src/ItbEditor.Cli -f "net$n.0" -r $rid -p:PublishProfile=standalone -p:Version=$VERSION -o publish/$rid
+            tar -czf "release/itbeditor-cli-net$n-$rid.tar.gz" -C publish/$rid itbeditor-cli
+          done
+          tests/cli-smoke.sh publish/linux-x64/itbeditor-cli
+          publish/linux-x64/itbeditor-cli --version | grep -qx "itbeditor-cli $VERSION"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-net${{ matrix.dotnet }}-cli-linux
+          path: release/itbeditor-cli-*
           if-no-files-found: error
 
   publish:
     name: GitHub release
-    needs: build
+    needs: [build, cli-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -101,8 +147,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd release
-          sha256sum ItbEditor-* > SHA256SUMS.txt
+          sha256sum ItbEditor-* itbeditor-cli-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "ITB Editor ${TAG#v}" --generate-notes $prerelease ItbEditor-* SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "ITB Editor ${TAG#v}" --generate-notes $prerelease ItbEditor-* itbeditor-cli-* SHA256SUMS.txt
