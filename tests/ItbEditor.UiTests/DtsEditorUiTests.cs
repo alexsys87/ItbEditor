@@ -341,7 +341,7 @@ public class DtsEditorUiTests
         }
         code.CompletionWindow?.Close();
         var typing = sw.Elapsed;
-        Assert.Contains("\t\t\tlabel = \"typed\";\n\t\t\tstatus = \"okay\";", code.Text);
+        Assert.Contains("\t\t\tlabel = \"typed\";\n\t\t\tstatus = \"okay\";", code.Text.Replace("\r\n", "\n"));
         Assert.True(typing < TimeSpan.FromSeconds(3), $"typing 17 characters took {typing.TotalMilliseconds:F0} ms");
 
         // completion with 2000 labels in a value, on a new line after "status"
