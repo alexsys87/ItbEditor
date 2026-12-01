@@ -179,7 +179,7 @@ public static class FitBuilder
             }
         }
         if (fit.HasSignatures)
-            diags.Add(new DtsDiagnostic(DtsSeverity.Warning, "Signature nodes are kept but not signed (signing keys are not supported)", itsPath, 1, 1));
+            diags.Add(new DtsDiagnostic(DtsSeverity.Warning, "Signature nodes are not filled in by building; sign the image afterwards (FIT view → Signatures…)", itsPath, 1, 1));
         foreach (var b in fit.FindBrokenReferences())
             diags.Add(new DtsDiagnostic(DtsSeverity.Warning, $"Broken image reference: {b}", itsPath, 1, 1));
 

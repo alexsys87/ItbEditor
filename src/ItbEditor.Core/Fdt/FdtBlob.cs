@@ -166,19 +166,11 @@ public static class FdtBlob
         var stringsCache = new Dictionary<string, int>();
         if (options.PreserveSourceStrings && tree.SourceStrings is { Length: > 0 } src)
         {
-            // keep only the part that is still referenced, so the table never grows unbounded
-            var used = new HashSet<string>();
-            foreach (var n in tree.Root.DescendantsAndSelf())
-                foreach (var p in n.Properties) used.Add(p.Name);
-            int keep = 0, pos = 0;
-            while (pos < src.Length)
-            {
-                int end = Array.IndexOf(src, (byte)0, pos);
-                if (end < 0) break;
-                if (used.Contains(Encoding.UTF8.GetString(src, pos, end - pos))) keep = end + 1;
-                pos = end + 1;
-            }
-            strings.Write(src, 0, keep);
+            // Keep the whole table, like libfdt does when a blob is edited in place: FIT configuration
+            // signatures cover the strings block up to the length stored in "hashed-strings", so its
+            // existing bytes must stay where they are even when a name is no longer used (for
+            // example "data" after moving image data out with mkimage -E). New names are appended.
+            strings.Write(src);
         }
 
         int AddString(string s)
