@@ -138,7 +138,7 @@
     <sys:String x:Key="Dts.SaveAs">Save as (Ctrl+Shift+S)</sys:String>
     <sys:String x:Key="Dts.SymbolsTip">Generate the __symbols__ node (dtc -@), needed for overlays</sys:String>
     <sys:String x:Key="Filter.All">All files (*.*)|*.*</sys:String>
-    <sys:String x:Key="Filter.AnyImage">All supported files|*.itb;*.ub;*.fit;*.img;*.dtb;*.dtbo;*.dts;*.dtsi;*.its;*.uimg;uImage*</sys:String>
+    <sys:String x:Key="Filter.AnyImage">All supported files|*.itb;*.ub;*.fit;*.img;*.dtb;*.dtbo;*.dts;*.dtsi;*.its;*.uimg;uImage*;*.env</sys:String>
     <sys:String x:Key="Filter.Dtb">Device tree blobs (*.dtb;*.dtbo)|*.dtb;*.dtbo</sys:String>
     <sys:String x:Key="Filter.Dts">Device tree sources (*.dts;*.dtsi)|*.dts;*.dtsi</sys:String>
     <sys:String x:Key="Filter.Fit">FIT images (*.itb;*.ub;*.fit;*.img)|*.itb;*.ub;*.fit;*.img</sys:String>
@@ -261,7 +261,7 @@
     <sys:String x:Key="Msg.SelectMultiType">Select the image type 'multi' to add more parts.</sys:String>
     <sys:String x:Key="Msg.SinglePartOnly">Only multi-file (multi) and script images can contain several parts.</sys:String>
     <sys:String x:Key="Msg.UnexpectedError">Unexpected error</sys:String>
-    <sys:String x:Key="Msg.UnknownFormat">{0}: unknown file format. Supported: FIT (.itb/.ub/.fit), DTB/DTBO, legacy uImage, DTS/DTSI/ITS.</sys:String>
+    <sys:String x:Key="Msg.UnknownFormat">{0}: unknown file format. Supported: FIT (.itb/.ub/.fit), DTB/DTBO, legacy uImage, DTS/DTSI/ITS, U-Boot environment.</sys:String>
     <sys:String x:Key="Nav.Compare">Compare</sys:String>
     <sys:String x:Key="Nav.Dts">DTS editor</sys:String>
     <sys:String x:Key="Nav.Fit">FIT image</sys:String>
@@ -502,4 +502,46 @@
     <sys:String x:Key="Set.LiveCheck">Check the source while typing (errors and dtc warnings are underlined)</sys:String>
     <sys:String x:Key="Set.AutoComplete">Show completions while typing (else Ctrl+Space)</sys:String>
     <sys:String x:Key="Set.EditorKeys">Ctrl+Space completion · F12 / Ctrl+click go to definition · Alt+Left back · Shift+F12 references · Ctrl+/ comment · Ctrl+D duplicate · Alt+Up/Down move lines · Ctrl+Shift+K delete line · Ctrl+Shift+[ / ] fold · Ctrl+Shift+O outline · Ctrl+wheel zoom · F8 / Shift+F8 next / previous problem</sys:String>
+    <sys:String x:Key="Nav.Env">U-Boot env</sys:String>
+    <sys:String x:Key="Filter.Env">U-Boot environments (*.env;*.bin)|*.env;*.bin;uboot*;u-boot*</sys:String>
+    <sys:String x:Key="Dlg.OpenEnv">Open U-Boot environment</sys:String>
+    <sys:String x:Key="Dlg.SaveEnv">Save U-Boot environment</sys:String>
+    <sys:String x:Key="Dlg.ImportEnv">Import variables from text</sys:String>
+    <sys:String x:Key="Dlg.ExportEnv">Export variables as text</sys:String>
+    <sys:String x:Key="Env.New">New env</sys:String>
+    <sys:String x:Key="Env.NewTip">An empty environment; set its size and layout on the right (as CONFIG_ENV_SIZE and CONFIG_SYS_REDUNDAND_ENVIRONMENT of the board)</sys:String>
+    <sys:String x:Key="Env.Open">Open env</sys:String>
+    <sys:String x:Key="Env.Import">Import text</sys:String>
+    <sys:String x:Key="Env.ImportTip">Set variables from a text file with name=value lines (the mkenvimage input or fw_printenv output)</sys:String>
+    <sys:String x:Key="Env.Export">Export text</sys:String>
+    <sys:String x:Key="Env.ExportTip">Save the variables as name=value lines (input for mkenvimage, env import -t)</sys:String>
+    <sys:String x:Key="Env.Sort">Sort</sys:String>
+    <sys:String x:Key="Env.SortTip">Sort by name, as U-Boot (saveenv) and fw_setenv store the variables</sys:String>
+    <sys:String x:Key="Env.EmptyTitle">U-Boot environment</sys:String>
+    <sys:String x:Key="Env.EmptyHint">Open uboot.env, an image made by mkenvimage or a dump of the environment partition to view and change the variables. Size, redundant layout and CRC byte order are found by the CRC; it is recalculated on save.</sys:String>
+    <sys:String x:Key="Env.Table">Table</sys:String>
+    <sys:String x:Key="Env.Text">Text</sys:String>
+    <sys:String x:Key="Env.Add">Add</sys:String>
+    <sys:String x:Key="Env.Filter">Filter by name or value</sys:String>
+    <sys:String x:Key="Env.TextHint">One name=value per line; a backslash at the end of a line keeps the line break in the value; lines starting with # are comments.</sys:String>
+    <sys:String x:Key="Env.ColName">Name</sys:String>
+    <sys:String x:Key="Env.ColValue">Value</sys:String>
+    <sys:String x:Key="Env.Layout">Layout</sys:String>
+    <sys:String x:Key="Env.Size">Size</sys:String>
+    <sys:String x:Key="Env.SizeTip">Size of one copy with its header (CONFIG_ENV_SIZE), e.g. 0x4000</sys:String>
+    <sys:String x:Key="Env.Pad">Filler</sys:String>
+    <sys:String x:Key="Env.Redundant">Redundant (flags byte after the CRC)</sys:String>
+    <sys:String x:Key="Env.RedundantTip">CONFIG_SYS_REDUNDAND_ENVIRONMENT: two copies, each with a flags byte; U-Boot uses the valid copy with the higher flags</sys:String>
+    <sys:String x:Key="Env.BigEndian">CRC big-endian</sys:String>
+    <sys:String x:Key="Env.BothCopies">Write both copies</sys:String>
+    <sys:String x:Key="Env.BothCopiesTip">Write the new variables into both copies instead of only the inactive one (as fw_setenv does, keeping the old one as a fallback)</sys:String>
+    <sys:String x:Key="Env.Usage">Space</sys:String>
+    <sys:String x:Key="Env.UsageText">{0} variables, {1} of {2} bytes used, {3} free</sys:String>
+    <sys:String x:Key="Env.NewEnv">New environment (not saved)</sys:String>
+    <sys:String x:Key="Env.NoteNew">Saved as one copy of this size.</sys:String>
+    <sys:String x:Key="Env.NoteChanged">Size or layout changed: saved as one new copy of this size (the rest of the file is not kept).</sys:String>
+    <sys:String x:Key="Env.NoteTwoCopies">Both copies are in the file; copy {0} is active. Saving writes copy {1} with the next flags value, like fw_setenv; the rest of the file stays as it is.</sys:String>
+    <sys:String x:Key="Env.NoteInPlace">Saving rewrites the environment in place; the rest of the file stays as it is.</sys:String>
+    <sys:String x:Key="Env.Duplicate">The variable "{0}" is there twice</sys:String>
+    <sys:String x:Key="Env.Imported">{0} variables imported</sys:String>
 </ResourceDictionary>

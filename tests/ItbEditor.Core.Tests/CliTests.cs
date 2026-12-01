@@ -479,4 +479,47 @@ public class CliTests
         Assert.Equal(1, unknown.Exit);
         Assert.Contains("unknown format", unknown.Err);
     }
+
+    // ------------------------------------------------------------------ U-Boot environment
+
+    [Fact]
+    public void Env_and_mkenv()
+    {
+        using var tmp = new TempDir();
+        File.WriteAllText(tmp.File("env.txt"), "# board\nbootcmd=run boot\nbootdelay=3\nmulti=a\\\nb\n");
+        var mk = Cli(["mkenv", "-s", "0x400", "-r", "-o", tmp.File("env.bin"), tmp.File("env.txt")]);
+        Assert.Equal(0, mk.Exit);
+        var one = File.ReadAllBytes(tmp.File("env.bin"));
+        Assert.Equal(0x400, one.Length);
+        Assert.Equal(1, one[4]);
+
+        // stdout like mkenvimage
+        Assert.Equal(one, Cli(["mkenv", "--size=0x400", "-r", "-"], stdin: File.ReadAllBytes(tmp.File("env.txt"))).Stdout);
+        Assert.Equal(2, Cli(["mkenv", tmp.File("env.txt")]).Exit);
+
+        var all = Cli(["env", tmp.File("env.bin")]);
+        Assert.Equal(0, all.Exit);
+        Assert.Equal("bootcmd=run boot\nbootdelay=3\nmulti=a\nb\n", all.Out.Replace("\r\n", "\n"));
+        Assert.Equal("3", Cli(["env", "-n", tmp.File("env.bin"), "bootdelay"]).Out.Trim());
+        var missing = Cli(["env", tmp.File("env.bin"), "nope"]);
+        Assert.Equal(1, missing.Exit);
+        Assert.Contains("not defined", missing.Err);
+
+        // a dump of both copies: the change goes into the second one
+        File.WriteAllBytes(tmp.File("dump.bin"), [.. one, .. one, 1, 2, 3]);
+        var set = Cli(["env", tmp.File("dump.bin"), "-s", "bootdelay=0", "-u", "multi", "-s", "added=x y"]);
+        Assert.Equal(0, set.Exit);
+        Assert.Contains("copy 2 of 2 active (flags 2)", set.Out);
+        var dump = File.ReadAllBytes(tmp.File("dump.bin"));
+        Assert.Equal(one, dump[..0x400]);
+        Assert.Equal(new byte[] { 1, 2, 3 }, dump[0x800..]);
+        Assert.Equal("added=x y\nbootcmd=run boot\nbootdelay=0\n", Cli(["env", tmp.File("dump.bin")]).Out.Replace("\r\n", "\n"));
+
+        // import / export and -o
+        File.WriteAllText(tmp.File("more.txt"), "bootcmd=other\n");
+        Assert.Equal(0, Cli(["env", tmp.File("env.bin"), "--import", tmp.File("more.txt"), "--replace", "-o", tmp.File("new.bin")]).Exit);
+        Assert.Equal("bootcmd=other\n", Cli(["env", tmp.File("new.bin"), "--export", "-"]).Out.Replace("\r\n", "\n"));
+        Assert.Contains("redundant", Cli(["env", "-i", tmp.File("new.bin")]).Out);
+        Assert.Equal(2, Cli(["env", tmp.File("env.bin"), "-s", "noequals"]).Exit);
+    }
 }

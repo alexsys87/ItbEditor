@@ -86,6 +86,8 @@ public static class Cli
         new DiffCommand(),
         new CompressCommand(),
         new DecompressCommand(),
+        new EnvCommand(),
+        new MkEnvCommand(),
     ];
 
     public static string Version =>

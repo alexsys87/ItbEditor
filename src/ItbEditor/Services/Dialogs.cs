@@ -16,6 +16,8 @@ public static class Dialogs
     public const string AllFilter = "Filter.All";
     public const string UImageFilter = "Filter.UImage";
     public const string AnyOpenFilter = "Filter.AnyImage";
+    public const string EnvFilter = "Filter.Env";
+    public const string TextFilter = "Filter.Text";
 
     private static Window? Owner =>
         Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current?.MainWindow;

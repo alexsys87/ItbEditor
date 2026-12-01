@@ -1,0 +1,133 @@
+<UserControl
+    x:Class="ItbEditor.Views.EnvView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Margin="0,0,0,8" Padding="4" Style="{StaticResource CardBorder}">
+            <WrapPanel>
+                <ui:Button Click="OnNew" Content="{DynamicResource Env.New}" Icon="{ui:SymbolIcon DocumentAdd24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Env.NewTip}" />
+                <ui:Button Click="OnOpen" Content="{DynamicResource Env.Open}" Icon="{ui:SymbolIcon FolderOpen24}" Style="{StaticResource ToolButton}" />
+                <ui:Button x:Name="SaveButton" Click="OnSave" Content="{DynamicResource Cmd.Save}" Icon="{ui:SymbolIcon Save24}" Style="{StaticResource ToolButton}" />
+                <ui:Button x:Name="SaveAsButton" Click="OnSaveAs" Content="{DynamicResource Cmd.SaveAs}" Icon="{ui:SymbolIcon SaveEdit24}" Style="{StaticResource ToolButton}" />
+                <Border Style="{StaticResource ToolSeparator}" />
+                <ui:Button x:Name="ImportButton" Click="OnImport" Content="{DynamicResource Env.Import}" Icon="{ui:SymbolIcon ArrowImport24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Env.ImportTip}" />
+                <ui:Button x:Name="ExportButton" Click="OnExport" Content="{DynamicResource Env.Export}" Icon="{ui:SymbolIcon ArrowExportLtr24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Env.ExportTip}" />
+                <ui:Button x:Name="SortButton" Click="OnSort" Content="{DynamicResource Env.Sort}" Icon="{ui:SymbolIcon TextSortAscending24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Env.SortTip}" />
+            </WrapPanel>
+        </Border>
+
+        <StackPanel x:Name="EmptyState" Grid.Row="1" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ui:SymbolIcon HorizontalAlignment="Center" FontSize="56" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Symbol="WrenchSettings24" />
+            <TextBlock Margin="0,12,0,6" HorizontalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{DynamicResource Env.EmptyTitle}" />
+            <TextBlock HorizontalAlignment="Center" Style="{StaticResource HintText}" FontSize="13" TextAlignment="Center" Text="{DynamicResource Env.EmptyHint}" />
+        </StackPanel>
+
+        <Grid x:Name="EditorRoot" Grid.Row="1" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="330" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <RadioButton x:Name="TableMode" Margin="0,0,8,0" Checked="OnModeChanged" Content="{DynamicResource Env.Table}" GroupName="EnvMode" IsChecked="True" />
+                            <RadioButton x:Name="TextMode" Checked="OnModeChanged" Content="{DynamicResource Env.Text}" GroupName="EnvMode" />
+                        </StackPanel>
+                        <ui:Button x:Name="AddButton" Margin="0,0,6,0" Click="OnAdd" Content="{DynamicResource Env.Add}" Icon="{ui:SymbolIcon Add24}" Style="{StaticResource SmallButton}" />
+                        <ui:Button x:Name="DeleteButton" Margin="0,0,8,0" Click="OnDelete" Content="{DynamicResource Common.Delete}" Icon="{ui:SymbolIcon Delete24}" Style="{StaticResource SmallButton}" />
+                        <ui:TextBox x:Name="FilterBox" Margin="0,0,12,0" Icon="{ui:SymbolIcon Filter24}" PlaceholderText="{DynamicResource Env.Filter}" TextChanged="OnFilterChanged" />
+                    </DockPanel>
+                    <TextBlock x:Name="TextHint" DockPanel.Dock="Bottom" Margin="0,6,0,0" Style="{StaticResource HintText}" Text="{DynamicResource Env.TextHint}" Visibility="Collapsed" />
+                    <Grid>
+                        <DataGrid
+                            x:Name="VarGrid"
+                            AutoGenerateColumns="False"
+                            CanUserAddRows="False"
+                            CanUserDeleteRows="False"
+                            CanUserSortColumns="False"
+                            CellEditEnding="OnCellEditEnding"
+                            HeadersVisibility="Column"
+                            KeyDown="OnGridKeyDown"
+                            SelectionMode="Extended">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Width="220" Binding="{Binding Name, UpdateSourceTrigger=LostFocus}" FontFamily="{StaticResource CodeFont}">
+                                    <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Env.ColName}" /></DataGridTextColumn.Header>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Width="*" Binding="{Binding Value, UpdateSourceTrigger=LostFocus}" FontFamily="{StaticResource CodeFont}">
+                                    <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Env.ColValue}" /></DataGridTextColumn.Header>
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBox
+                            x:Name="TextEditor"
+                            AcceptsReturn="True"
+                            AcceptsTab="True"
+                            FontFamily="{StaticResource CodeFont}"
+                            HorizontalScrollBarVisibility="Auto"
+                            TextChanged="OnTextEdited"
+                            VerticalScrollBarVisibility="Auto"
+                            Visibility="Collapsed" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Margin="0,0,0,10" Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Env.Layout}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="{DynamicResource Env.Size}" />
+                                <ui:TextBox x:Name="SizeBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" FontFamily="{StaticResource CodeFont}" TextChanged="OnLayoutChanged" ToolTip="{DynamicResource Env.SizeTip}" />
+                                <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="{DynamicResource Env.Pad}" />
+                                <ComboBox x:Name="PadCombo" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" SelectionChanged="OnLayoutSelection">
+                                    <ComboBoxItem Content="0x00 (U-Boot)" Tag="0" />
+                                    <ComboBoxItem Content="0xFF (mkenvimage)" Tag="255" />
+                                </ComboBox>
+                            </Grid>
+                            <CheckBox x:Name="RedundantCheck" Margin="0,0,0,4" Checked="OnLayoutToggled" Content="{DynamicResource Env.Redundant}" ToolTip="{DynamicResource Env.RedundantTip}" Unchecked="OnLayoutToggled" />
+                            <CheckBox x:Name="BigEndianCheck" Margin="0,0,0,4" Checked="OnLayoutToggled" Content="{DynamicResource Env.BigEndian}" Unchecked="OnLayoutToggled" />
+                            <CheckBox x:Name="BothCopiesCheck" Margin="0,0,0,4" Content="{DynamicResource Env.BothCopies}" ToolTip="{DynamicResource Env.BothCopiesTip}" />
+                            <TextBlock x:Name="LayoutNote" Margin="0,4,0,0" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="0,0,0,10" Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Env.Usage}" />
+                            <ProgressBar x:Name="UsageBar" Height="6" Margin="0,2,0,6" Maximum="1" />
+                            <TextBlock x:Name="UsageText" FontFamily="{StaticResource CodeFont}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource UImg.Info}" />
+                            <TextBlock x:Name="InfoText" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>
