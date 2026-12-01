@@ -465,6 +465,13 @@ public partial class TreeEditorView : UserControl
         }
     }
 
+    private void OnCompareWithFile(object sender, RoutedEventArgs e)
+    {
+        if (MainWindow.Instance is not { } window) return;
+        window.ComparePage.CompareWithDocument();
+        window.Navigate("Compare");
+    }
+
     private void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
