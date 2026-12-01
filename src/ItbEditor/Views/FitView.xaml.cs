@@ -410,6 +410,14 @@ public partial class FitView : UserControl
         MainWindow.Instance?.SetStatus(Loc.F("Status.HashesUpdated", n));
     }
 
+    private void OnSignatures(object sender, RoutedEventArgs e)
+    {
+        if (Fit == null) return;
+        CommitPendingEdits();
+        new SignatureWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+        Reload(keepSelection: true);
+    }
+
     private async void OnRemoveSignatures(object sender, RoutedEventArgs e)
     {
         var fit = Fit;

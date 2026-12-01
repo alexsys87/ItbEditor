@@ -78,6 +78,16 @@ public sealed class DocumentState
         return Fit.Save(SaveOptions);
     }
 
+    /// <summary>Records that the document was written to <paramref name="path"/> by other code (e.g. signing).</summary>
+    public void CompleteSave(string path)
+    {
+        FilePath = path;
+        AppSettings.Current.AddRecent(path);
+        SetDirty(false);
+        Modified?.Invoke(this, null);
+        DirtyChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SaveTo(string path)
     {
         var bytes = Serialize();
