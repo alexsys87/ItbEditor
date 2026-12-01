@@ -64,11 +64,24 @@ try {
         throw 'The MSI does not contain the shortcut icon.'
     }
     Write-Host 'MSI wizard metadata verified: destination folder, browse dialog, navigation and embedded shortcut icon.'
+    $major = if ($productName -match '\.NET (\d+)') { $Matches[1] } else { throw "Cannot read the .NET version from '$productName'." }
+    $associations = @(
+        foreach ($e in @('itb', 'ub', 'fit')) { @{ Extension = $e; ProgId = "ItbEditor.Net$major.Fit"; Default = $true } }
+        foreach ($e in @('dtb', 'dtbo')) { @{ Extension = $e; ProgId = "ItbEditor.Net$major.Dtb"; Default = $true } }
+        foreach ($e in @('dts', 'dtsi', 'dtso')) { @{ Extension = $e; ProgId = "ItbEditor.Net$major.Dts"; Default = $false } }
+        @{ Extension = 'its'; ProgId = "ItbEditor.Net$major.Its"; Default = $false }
+    )
 } finally {
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database)
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer)
 }
 
+# Default value of a registry key, or $null (StrictMode forbids reading a missing '(default)' property).
+function Get-RegistryDefault([string]$Path) {
+    $key = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+    if ($null -eq $key) { return $null }
+    return $key.GetValue('')
+}
 function Invoke-Msi([string[]]$Arguments) {
     $process = Start-Process msiexec.exe -ArgumentList $Arguments -Wait -PassThru
     if ($process.ExitCode -notin @(0, 3010)) { throw "msiexec failed with exit code $($process.ExitCode). See $logs." }
@@ -89,6 +102,21 @@ try {
         }
     }
     Write-Host "MSI installation verified: $($sourceFiles.Count) files, SHA-256 matches; custom path with spaces."
+    $exe = Join-Path $install 'ItbEditor.exe'
+    $expectedCommand = "`"$exe`" `"%1`""
+    foreach ($assoc in $associations) {
+        $classes = "HKLM:\SOFTWARE\Classes"
+        $command = Get-RegistryDefault "$classes\$($assoc.ProgId)\shell\open\command"
+        if ($command -ne $expectedCommand) { throw "Open command of $($assoc.ProgId) is '$command', expected '$expectedCommand'." }
+        $icon = Get-RegistryDefault "$classes\$($assoc.ProgId)\DefaultIcon"
+        if ($icon -ne "$exe,0") { throw "Icon of $($assoc.ProgId) is '$icon'." }
+        $openWith = Get-Item -LiteralPath "$classes\.$($assoc.Extension)\OpenWithProgids" -ErrorAction Stop
+        if ($openWith.GetValueNames() -notcontains $assoc.ProgId) { throw ".$($assoc.Extension) does not offer $($assoc.ProgId) in 'Open with'." }
+        $default = Get-RegistryDefault "$classes\.$($assoc.Extension)"
+        if ($assoc.Default -and $default -ne $assoc.ProgId) { throw ".$($assoc.Extension) is not opened by $($assoc.ProgId) by default (found '$default')." }
+        if (-not $assoc.Default -and $default -eq $assoc.ProgId) { throw ".$($assoc.Extension) must keep its default program; the MSI only adds 'Open with'." }
+    }
+    Write-Host "File associations verified: $(@($associations | ForEach-Object { '.' + $_.Extension }) -join ', ')."
     foreach ($folder in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('Programs'))) {
         $candidate = Join-Path $folder "$productName/$productName.lnk"
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { $shortcutPath = $candidate; break }
@@ -130,4 +158,11 @@ try {
 if (Test-Path -LiteralPath $install) { throw 'Installation directory remains after uninstall.' }
 if ($shortcutPath -and (Test-Path -LiteralPath $shortcutPath)) { throw 'Start menu shortcut remains after uninstall.' }
 if ($desktopShortcutPath -and (Test-Path -LiteralPath $desktopShortcutPath)) { throw 'Desktop shortcut remains after uninstall.' }
-Write-Host 'MSI uninstallation verified: application directory and shortcuts removed.'
+foreach ($assoc in $associations) {
+    if (Test-Path -LiteralPath "HKLM:\SOFTWARE\Classes\$($assoc.ProgId)") { throw "$($assoc.ProgId) remains after uninstall." }
+    $openWith = Get-Item -LiteralPath "HKLM:\SOFTWARE\Classes\.$($assoc.Extension)\OpenWithProgids" -ErrorAction SilentlyContinue
+    if ($openWith -and $openWith.GetValueNames() -contains $assoc.ProgId) { throw ".$($assoc.Extension) still offers $($assoc.ProgId) after uninstall." }
+    $default = Get-RegistryDefault "HKLM:\SOFTWARE\Classes\.$($assoc.Extension)"
+    if ($default -eq $assoc.ProgId) { throw ".$($assoc.Extension) still points to $($assoc.ProgId) after uninstall." }
+}
+Write-Host 'MSI uninstallation verified: application directory, shortcuts and file associations removed.'
