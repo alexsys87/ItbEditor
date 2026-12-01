@@ -54,6 +54,7 @@ public sealed class CodeEditor : Border
 
     private DtsSourceModel? _model;
     private int _modelVersion = -1;
+    private int _appliedVersion = -1;
     private DtsSymbolIndex? _index;
     private int _indexVersion = -1;
     private int _version;
@@ -176,6 +177,8 @@ public sealed class CodeEditor : Border
             _editor.CaretOffset = 0;
             _editor.ScrollToHome();
             _markers.Clear();
+            _parseTimer.Stop(); // parsed right away, not again after the pause
+            _modelVersion = _indexVersion = _appliedVersion = -1; // a new document (maybe another path, same text)
             _ = RefreshModelAsync();
         }
     }
@@ -256,24 +259,34 @@ public sealed class CodeEditor : Border
     public async Task RefreshModelAsync()
     {
         int version = _version;
-        var text = _editor.Text;
-        var path = DocumentPath();
-        var options = CompileOptions();
+        if (_appliedVersion == version) return; // folding and outline already show this text
         DtsSourceModel model;
         DtsSymbolIndex index;
-        try
+        if (_model != null && _modelVersion == version && _index != null && _indexVersion == version && ReferenceEquals(_index.Document, _model))
         {
-            (model, index) = await Task.Run(() =>
+            // parsed already (completion or navigation asked for it): no second parse
+            (model, index) = (_model, _index);
+        }
+        else
+        {
+            var text = _editor.Text;
+            var path = DocumentPath();
+            var options = CompileOptions();
+            try
             {
-                var m = DtsSourceModel.Parse(text);
-                return (m, DtsSymbolIndex.Build(m, path, options));
-            });
+                (model, index) = await Task.Run(() =>
+                {
+                    var m = DtsSourceModel.Parse(text);
+                    return (m, DtsSymbolIndex.Build(m, path, options));
+                });
+            }
+            catch (Exception)
+            {
+                return; // never let the editor fail on a parser problem
+            }
+            if (version != _version) return; // typed on meanwhile; the next pause parses again
         }
-        catch (Exception)
-        {
-            return; // never let the editor fail on a parser problem
-        }
-        if (version != _version) return; // typed on meanwhile; the next pause parses again
+        _appliedVersion = version;
         _model = model;
         _modelVersion = version;
         _index = index;
@@ -1311,6 +1324,7 @@ internal sealed class DtsColorizer(CodeEditor owner) : DocumentColorizingTransfo
 
         static bool Affects(ITextSource t)
         {
+            if (t.TextLength > 4096) return true; // a new document or a paste: draw again anyway
             for (int i = 0; i < t.TextLength; i++)
                 if (t.GetCharAt(i) is '/' or '*' or '"' or '\'' or '\\') return true;
             return false;

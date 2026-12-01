@@ -556,6 +556,7 @@ public partial class DtsEditorView : UserControl
         _suppressDirty = true;
         _filePath = path; // before the text: the editor parses it with its includes
         Code.Text = text.Replace("\r\n", "\n").Replace("\n", "\r\n");
+        _checkTimer.Stop(); // checked right below, not again after the pause
         _suppressDirty = false;
         _dirty = false;
         if (!_navigating) Code.ClearHistory();
