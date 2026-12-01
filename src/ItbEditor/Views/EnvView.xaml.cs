@@ -138,7 +138,8 @@ public partial class EnvView : UserControl
         int dataSize = (Hex.TryParseNumber(SizeBox.Text, out var s) ? (int)Math.Min(s, int.MaxValue) : _env.Size) - (RedundantCheck.IsChecked == true ? 5 : 4);
         UsageBar.Value = dataSize > 0 ? Math.Min(1, (double)used / dataSize) : 1;
         UsageText.Text = Loc.F("Env.UsageText", _rows.Count, used.ToString("N0"), Math.Max(0, dataSize).ToString("N0"), Math.Max(0, dataSize - used).ToString("N0"));
-        UsageText.Foreground = used > dataSize ? System.Windows.Media.Brushes.OrangeRed : (System.Windows.Media.Brush)FindResource("TextFillColorPrimaryBrush");
+        if (used > dataSize) UsageText.Foreground = System.Windows.Media.Brushes.OrangeRed;
+        else UsageText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush"); // follows the theme
 
         var sb = new StringBuilder();
         sb.AppendLine(_path != null ? Loc.T("UImg.File") + " " + _path : Loc.T("Env.NewEnv"));
@@ -313,8 +314,22 @@ public partial class EnvView : UserControl
         try
         {
             VarGrid.CommitEdit(DataGridEditingUnit.Row, true);
-            var env = Apply();
-            var bytes = env.Save(BothCopiesCheck.IsChecked == true && BothCopiesCheck.IsEnabled);
+            var env = _env;
+            // what the environment was, for a save that fails (too small, a bad name)
+            var before = (env.Size, env.Redundant, env.BigEndian, env.PadByte, Variables: env.Variables.ToList());
+            byte[] bytes;
+            try
+            {
+                Apply();
+                bytes = env.Save(BothCopiesCheck.IsChecked == true && BothCopiesCheck.IsEnabled);
+            }
+            catch
+            {
+                (env.Size, env.Redundant, env.BigEndian, env.PadByte) = (before.Size, before.Redundant, before.BigEndian, before.PadByte);
+                env.Variables.Clear();
+                env.Variables.AddRange(before.Variables);
+                throw;
+            }
             File.WriteAllBytes(path!, bytes);
             var saved = UBootEnvironment.Reload(bytes, env);
             Show(saved, path);

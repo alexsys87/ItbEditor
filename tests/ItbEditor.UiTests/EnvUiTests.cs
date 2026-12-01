@@ -98,6 +98,7 @@ public class EnvUiTests
         messages.Clear();
         Assert.False(await page.SaveAsync(false));
         Assert.Contains(messages, m => m.Contains("bytes but the environment holds"));
+        Assert.Equal(0x4000, page.Environment!.Size); // a failed save leaves the environment as it was
         Assert.Equal(before, File.ReadAllBytes(path));
         page.SizeBox.Text = "0x4000";
 
