@@ -1,0 +1,92 @@
+<UserControl
+    x:Class="ItbEditor.Views.CompareView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Margin="2,0,0,12" FontSize="24" FontWeight="SemiBold" Text="{DynamicResource Cmp.Title}" />
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="{DynamicResource Cmp.Left}" />
+                    <ui:TextBox x:Name="LeftBox" Grid.Column="1" Margin="0,0,8,8" FontFamily="{StaticResource CodeFont}" PlaceholderText="{DynamicResource Cmp.PathHint}" />
+                    <WrapPanel Grid.Column="2" Margin="0,0,0,8">
+                        <ui:Button Click="OnBrowseLeft" Content="{DynamicResource Common.Browse}" Icon="{ui:SymbolIcon FolderOpen24}" Style="{StaticResource SmallButton}" />
+                        <ui:Button Click="OnUseDocument" Content="{DynamicResource Cmp.UseDocument}" Icon="{ui:SymbolIcon DocumentArrowLeft24}" Style="{StaticResource SmallButton}" ToolTip="{DynamicResource Cmp.UseDocumentTip}" />
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="{DynamicResource Cmp.Right}" />
+                    <ui:TextBox x:Name="RightBox" Grid.Row="1" Grid.Column="1" Margin="0,0,8,0" FontFamily="{StaticResource CodeFont}" PlaceholderText="{DynamicResource Cmp.PathHint}" />
+                    <WrapPanel Grid.Row="1" Grid.Column="2">
+                        <ui:Button Click="OnBrowseRight" Content="{DynamicResource Common.Browse}" Icon="{ui:SymbolIcon FolderOpen24}" Style="{StaticResource SmallButton}" />
+                        <ui:Button Click="OnSwap" Content="{DynamicResource Cmp.Swap}" Icon="{ui:SymbolIcon ArrowSwap24}" Style="{StaticResource SmallButton}" />
+                    </WrapPanel>
+                </Grid>
+                <WrapPanel Margin="0,10,0,0">
+                    <ui:Button Click="OnCompare" Content="{DynamicResource Cmp.Compare}" Icon="{ui:SymbolIcon BranchCompare24}" Style="{StaticResource AccentButton}" />
+                    <CheckBox x:Name="IgnorePhandlesCheck" Margin="16,0,0,0" VerticalAlignment="Center" Content="{DynamicResource Cmp.IgnorePhandles}" />
+                    <CheckBox x:Name="ExpandDtbCheck" Margin="16,0,0,0" VerticalAlignment="Center" Content="{DynamicResource Cmp.ExpandDtb}" IsChecked="True" />
+                </WrapPanel>
+                <TextBlock Margin="0,6,0,0" Style="{StaticResource HintText}" Text="{DynamicResource Cmp.Hint}" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="8">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,0,6">
+                    <WrapPanel DockPanel.Dock="Right">
+                        <ui:Button x:Name="CopyButton" Click="OnCopyReport" Icon="{ui:SymbolIcon Copy24}" IsEnabled="False" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Cmp.CopyReport}" />
+                        <ui:Button x:Name="SaveButton" Click="OnSaveReport" Icon="{ui:SymbolIcon Save24}" IsEnabled="False" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Cmp.SaveReport}" />
+                    </WrapPanel>
+                    <ui:TextBox x:Name="FilterBox" Width="260" DockPanel.Dock="Right" Margin="0,0,8,0" Icon="{ui:SymbolIcon Filter24}" PlaceholderText="{DynamicResource Cmp.Filter}" TextChanged="OnFilterChanged" />
+                    <TextBlock x:Name="SummaryText" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <DataGrid
+                    x:Name="DiffGrid"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    CanUserDeleteRows="False"
+                    HeadersVisibility="Column"
+                    IsReadOnly="True"
+                    SelectionMode="Extended">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="34">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource CodeFont}" FontWeight="Bold" Foreground="{Binding MarkerBrush}" Text="{Binding Marker}" ToolTip="{Binding KindText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Width="2*" Binding="{Binding Path}" FontFamily="{StaticResource CodeFont}">
+                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Cmp.ColPath}" /></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Width="*" Binding="{Binding Property}" FontFamily="{StaticResource CodeFont}">
+                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Cmp.ColProperty}" /></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Width="2*" Binding="{Binding Left}" FontFamily="{StaticResource CodeFont}">
+                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Cmp.ColLeft}" /></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Width="2*" Binding="{Binding Right}" FontFamily="{StaticResource CodeFont}">
+                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource Cmp.ColRight}" /></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

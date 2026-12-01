@@ -86,6 +86,33 @@ function Get-DirectoryNode([string]$RelativePath) {
     $directories[$RelativePath] = $node
     return $node
 }
+# File types. Each .NET variant has its own ProgIds, so both variants can be installed side by side.
+# Binary images become the default program (unless the user chose another one); sources such as .dts
+# are usually edited in a text editor, so they only get an "Open with" entry and keep their default.
+$fileTypes = @(
+    @{ Name = 'Fit'; Description = 'U-Boot FIT image'; Extensions = @('itb', 'ub', 'fit'); Default = $true }
+    @{ Name = 'Dtb'; Description = 'Device tree blob'; Extensions = @('dtb', 'dtbo'); Default = $true }
+    @{ Name = 'Dts'; Description = 'Device tree source'; Extensions = @('dts', 'dtsi', 'dtso'); Default = $false }
+    @{ Name = 'Its'; Description = 'U-Boot image tree source'; Extensions = @('its'); Default = $false }
+)
+function Add-Registry($Component, [string]$Key, [string]$Name, [string]$Value) {
+    $attributes = @{ Root = 'HKLM'; Key = $Key; Type = 'string'; Value = $Value }
+    if ($Name) { $attributes.Name = $Name }
+    [void](Add-Element $Component 'RegistryValue' $attributes)
+}
+function Add-FileAssociations($Component, [string]$ExeFileId) {
+    foreach ($type in $fileTypes) {
+        $progId = "ItbEditor.Net$DotNetMajor.$($type.Name)"
+        $classes = "Software\Classes\$progId"
+        Add-Registry $Component $classes $null "$($type.Description) (ITB Editor, .NET $DotNetMajor)"
+        Add-Registry $Component "$classes\DefaultIcon" $null "[#$ExeFileId],0"
+        Add-Registry $Component "$classes\shell\open\command" $null "`"[#$ExeFileId]`" `"%1`""
+        foreach ($extension in $type.Extensions) {
+            Add-Registry $Component "Software\Classes\.$extension\OpenWithProgids" $progId ''
+            if ($type.Default) { Add-Registry $Component "Software\Classes\.$extension" $null $progId }
+        }
+    }
+}
 foreach ($file in (Get-ChildItem -LiteralPath $publish -File -Recurse | Sort-Object FullName)) {
     $relative = [IO.Path]::GetRelativePath($publish, $file.FullName)
     $parentPath = [IO.Path]::GetDirectoryName($relative)
@@ -93,9 +120,11 @@ foreach ($file in (Get-ChildItem -LiteralPath $publish -File -Recurse | Sort-Obj
     $parentNode = Get-DirectoryNode $parentPath
     $componentId = Get-StableId 'C' $relative
     $component = Add-Element $parentNode 'Component' @{ Id = $componentId; Guid = '*'; Bitness = 'always64' }
+    $fileId = Get-StableId 'F' $relative
     $fileNode = Add-Element $component 'File' @{
-        Id = (Get-StableId 'F' $relative); Source = $file.FullName; KeyPath = 'yes'
+        Id = $fileId; Source = $file.FullName; KeyPath = 'yes'
     }
+    if ($relative -eq 'ItbEditor.exe') { Add-FileAssociations $component $fileId }
     # The Start menu shortcut is authored below with an explicit exe target and icon index.
     [void](Add-Element $feature 'ComponentRef' @{ Id = $componentId })
 }

@@ -70,12 +70,17 @@ public partial class AddImageDialog
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
         string type = "kernel";
-        string comp = "none";
-        if (Compression.IsGzip(data)) comp = "gzip";
-        else if (ext is ".lzma") comp = "lzma";
-        else if (ext is ".lz4") comp = "lz4";
-        else if (ext is ".zst") comp = "zstd";
-        else if (ext is ".bz2") comp = "bzip2";
+        // the signature decides; the extension only helps for formats without a reliable one
+        string comp = Compression.Detect(data) ?? ext switch
+        {
+            ".gz" => "gzip",
+            ".lzma" => "lzma",
+            ".lz4" => "lz4",
+            ".zst" => "zstd",
+            ".bz2" => "bzip2",
+            ".lzo" => "lzo",
+            _ => "none",
+        };
 
         var lower = Path.GetFileName(path).ToLowerInvariant();
         if (FdtBlob.HasMagic(data) || ext is ".dtb" or ".dtbo") type = "flat_dt";
@@ -87,8 +92,8 @@ public partial class AddImageDialog
 
         TypeCombo.Text = type;
         CompCombo.Text = comp;
-        GzipCheck.IsChecked = false;
-        GzipCheck.IsEnabled = comp == "none";
+        CompressCheck.IsChecked = false;
+        CompressCheck.IsEnabled = comp == "none";
 
         string prefix = type switch
         {
@@ -113,10 +118,21 @@ public partial class AddImageDialog
         }
     }
 
-    private void OnGzipToggled(object sender, RoutedEventArgs e)
+    private void OnCompressToggled(object sender, RoutedEventArgs e)
     {
-        CompCombo.Text = GzipCheck.IsChecked == true ? "gzip" : "none";
+        // keep a method the user already picked; gzip is the one every U-Boot build supports
+        if (CompressCheck.IsChecked == true)
+        {
+            if (!IsCompressible(CompCombo.Text.Trim())) CompCombo.Text = "gzip";
+        }
+        else
+        {
+            CompCombo.Text = "none";
+        }
     }
+
+    private static bool IsCompressible(string compression) =>
+        compression is not ("" or "none") && Compression.CanHandle(compression);
 
     private async void OnOk(object sender, RoutedEventArgs e)
     {
@@ -137,7 +153,22 @@ public partial class AddImageDialog
                 if (!Hex.TryParseNumber(EntryBox.Text, out var en)) throw new FormatException(Loc.F("Msg.BadNumber", "entry", EntryBox.Text));
                 entry = en;
             }
-            var data = GzipCheck.IsChecked == true ? Compression.GzipCompress(_data) : _data;
+            var compression = string.IsNullOrWhiteSpace(CompCombo.Text) ? "none" : CompCombo.Text.Trim();
+            var data = _data;
+            if (CompressCheck.IsChecked == true)
+            {
+                if (!IsCompressible(compression)) throw new InvalidOperationException(Loc.F("Msg.CannotCompress", compression));
+                IsEnabled = false;
+                try
+                {
+                    var source = _data;
+                    data = await Task.Run(() => Compression.Compress(compression, source));
+                }
+                finally
+                {
+                    IsEnabled = true;
+                }
+            }
             Result = new NewImageSpec
             {
                 Name = name,
@@ -145,7 +176,7 @@ public partial class AddImageDialog
                 Type = string.IsNullOrWhiteSpace(TypeCombo.Text) ? "kernel" : TypeCombo.Text.Trim(),
                 Arch = ArchCombo.Text.Trim(),
                 Os = OsCombo.Text.Trim(),
-                Compression = string.IsNullOrWhiteSpace(CompCombo.Text) ? "none" : CompCombo.Text.Trim(),
+                Compression = compression,
                 Data = data,
                 Load = load,
                 Entry = entry,

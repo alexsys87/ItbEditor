@@ -151,7 +151,7 @@ public partial class UImageView : UserControl
             _image = new LegacyUImage
             {
                 Name = Path.GetFileNameWithoutExtension(path).Length > 31 ? Path.GetFileNameWithoutExtension(path)[..31] : Path.GetFileNameWithoutExtension(path),
-                Compression = (byte)(Compression.IsGzip(data) ? 1 : 0),
+                Compression = (byte)(UbootTables.Find(UbootTables.Compression, Compression.Detect(data) ?? "none")?.Id ?? 0),
                 Data = data,
                 Timestamp = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             };

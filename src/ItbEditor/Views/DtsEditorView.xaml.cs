@@ -165,7 +165,7 @@ public partial class DtsEditorView : UserControl
         if (!await ConfirmDiscardAsync()) return;
         try
         {
-            var payload = FitImage.GetPayload(image);
+            var payload = await Task.Run(() => FitImage.GetPayload(image));
             var text = DtsDecompiler.Decompile(payload, new DtsDecompileOptions
             {
                 HeaderComments = [Loc.F("Dts.EmbeddedHeader", image.Name)],
@@ -395,7 +395,7 @@ public partial class DtsEditorView : UserControl
             // instead of the compiler's guess (kernel DTBs are built with "dtc -b 0")
             if (TryGetBootCpuId(_embeddedNode) is { } bootCpu) r.Tree!.BootCpuId = bootCpu;
             var dtb = r.ToDtb();
-            var data = Compression.Compress(comp, dtb);
+            var data = await Task.Run(() => Compression.Compress(comp, dtb));
             _embeddedFit.SetData(_embeddedNode, data);
             _dirty = false;
             UpdateFooter();

@@ -27,6 +27,7 @@
                         <ui:Button Click="OnExpandAll" Icon="{ui:SymbolIcon ArrowExpand24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Tree.ExpandAll}" />
                         <ui:Button Click="OnCollapseAll" Icon="{ui:SymbolIcon ArrowMinimize24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Tree.CollapseAll}" />
                         <ui:Button Click="OnOpenAsDts" Icon="{ui:SymbolIcon Code24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Tree.OpenAsDts}" />
+                        <ui:Button Click="OnCompareWithFile" Icon="{ui:SymbolIcon BranchCompare24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Cmp.CompareDocument}" />
                     </WrapPanel>
                     <ui:TextBox x:Name="SearchBox" DockPanel.Dock="Top" Margin="0,0,0,6" Icon="{ui:SymbolIcon Search24}" PlaceholderText="{DynamicResource Tree.Search}" KeyDown="OnSearchKeyDown" />
                     <TreeView x:Name="NodesTree" SelectedItemChanged="OnNodeSelected" />
