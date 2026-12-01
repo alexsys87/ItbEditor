@@ -27,7 +27,10 @@ public sealed class DtsDecompileOptions
 
     public int ExternalThreshold { get; set; } = 4096;
 
-    /// <summary>Properties above this size are summarized instead of written (0 = always write).</summary>
+    /// <summary>
+    /// Properties above this size are summarized instead of written (0 = always write). The summary
+    /// (<see cref="DtsDecompiler.OmittedMarker"/>) is a compile error, so such text is a preview only.
+    /// </summary>
     public int MaxInlineBytes { get; set; }
 
     /// <summary>Optional filter: return false to skip a property.</summary>
@@ -48,6 +51,9 @@ public static class DtsDecompiler
         "pinctrl-2", "pinctrl-3", "trip", "cooling-device-parent",
     };
 
+    /// <summary>Written instead of a value left out by <see cref="DtsDecompileOptions.MaxInlineBytes"/>.</summary>
+    public const string OmittedMarker = "/omitted/";
+
     public static string Decompile(byte[] dtb, DtsDecompileOptions? options = null) =>
         Decompile(FdtBlob.Read(dtb), options);
 
@@ -59,8 +65,8 @@ public static class DtsDecompiler
         if (options.HeaderComments.Count > 0) sb.Append('\n');
         sb.Append("/dts-v1/;\n");
 
-        if (tree.Root.GetChild("__fixups__") != null || tree.Root.GetChild("__local_fixups__") != null)
-            sb.Append("/plugin/;\n");
+        bool plugin = tree.Root.GetChild("__fixups__") != null || tree.Root.GetChild("__local_fixups__") != null;
+        if (plugin) sb.Append("/plugin/;\n");
         sb.Append('\n');
 
         foreach (var r in tree.ReserveMap)
@@ -75,6 +81,9 @@ public static class DtsDecompiler
         {
             foreach (var p in sym.Properties)
             {
+                // a name that is not a DTS label (written by another tool) would make the source uncompilable;
+                // the __symbols__ property itself is still written below
+                if (!IsValidLabel(p.Name)) continue;
                 var path = p.AsString();
                 var target = tree.Root.FindNode(path);
                 if (target == null) continue;
@@ -83,9 +92,11 @@ public static class DtsDecompiler
             }
         }
 
-        // phandle -> label map for reference reconstruction
+        // phandle -> label map for reference reconstruction.
+        // Not for overlays: their __local_fixups__ / __fixups__ are written out as they are, and the
+        // compiler would add a second fixup entry for every reconstructed &label reference.
         var phandleLabels = new Dictionary<uint, string>();
-        if (options.ResolvePhandles)
+        if (options.ResolvePhandles && !plugin)
         {
             foreach (var n in tree.Root.DescendantsAndSelf())
             {
@@ -148,7 +159,8 @@ public static class DtsDecompiler
         }
         if (ctx.Options.MaxInlineBytes > 0 && v.Length > ctx.Options.MaxInlineBytes)
         {
-            sb.Append($"[ /* {v.Length} bytes omitted */ ]");
+            // must not compile to an empty value: the compiler rejects this marker with an explanation
+            sb.Append($"{OmittedMarker} /* {v.Length} bytes */");
             return;
         }
 
@@ -220,6 +232,9 @@ public static class DtsDecompiler
     }
 
     private static bool IsPrint(byte b) => b >= 0x20 && b < 0x7f;
+
+    private static bool IsValidLabel(string s) =>
+        s.Length > 0 && (char.IsAsciiLetter(s[0]) || s[0] == '_') && s.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     public static string EscapeString(string s)
     {

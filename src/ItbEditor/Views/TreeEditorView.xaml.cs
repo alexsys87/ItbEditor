@@ -452,7 +452,8 @@ public partial class TreeEditorView : UserControl
         {
             var opts = new DtsDecompileOptions
             {
-                MaxInlineBytes = 64 * 1024,
+                // FIT data would make the text huge; a plain device tree is shown complete so it can be compiled back
+                MaxInlineBytes = Doc.IsFit ? 64 * 1024 : 0,
                 HeaderComments = Doc.IsFit ? [Loc.T("Tree.DtsViewNote")] : [],
             };
             MainWindow.Instance?.DtsPage.OpenText(DtsDecompiler.Decompile(tree, opts), null);

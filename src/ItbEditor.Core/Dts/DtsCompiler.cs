@@ -577,6 +577,11 @@ public static class DtsCompiler
                 {
                     segs.Add(new BytesSeg(ParseIncbin()));
                 }
+                else if (TryKeyword(DtsDecompiler.OmittedMarker))
+                {
+                    _p -= DtsDecompiler.OmittedMarker.Length;
+                    throw Syntax("This value was left out of a preview and its data is not in the source; it cannot be compiled (export the image as ITS to get a buildable source)");
+                }
                 else
                 {
                     throw Syntax(Eof ? "Unexpected end of file in property value" : $"Unexpected '{c}' in property value");
