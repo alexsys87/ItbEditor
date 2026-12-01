@@ -18,6 +18,21 @@ public sealed class AppSettings
     public List<string> DisabledChecks { get; set; } = [];
     public bool SyntaxHighlighting { get; set; } = true;
     public double EditorFontSize { get; set; } = 13;
+
+    /// <summary>Width of a tab in the DTS editor (kernel sources are written for 8).</summary>
+    public int TabWidth { get; set; } = 8;
+
+    /// <summary>Compile in the background while typing and underline the problems.</summary>
+    public bool LiveCheck { get; set; } = true;
+
+    /// <summary>Open completion lists while typing (else only Ctrl+Space).</summary>
+    public bool AutoCompletion { get; set; } = true;
+
+    /// <summary>Show the outline next to the DTS editor.</summary>
+    public bool ShowOutline { get; set; } = true;
+
+    /// <summary>Width of the outline panel.</summary>
+    public double OutlineWidth { get; set; } = 280;
     public bool UpdateTimestampOnSave { get; set; } = true;
     public bool UpdateHashesOnSave { get; set; } = true;
     public bool ExportStripGenerated { get; set; } = true;
@@ -49,6 +64,8 @@ public sealed class AppSettings
             Current.IncludePaths.RemoveAll(p => p == null);
             Current.RecentFiles.RemoveAll(p => p == null);
             if (!(Current.EditorFontSize is >= 8 and <= 32)) Current.EditorFontSize = 13;
+            if (!(Current.TabWidth is >= 1 and <= 16)) Current.TabWidth = 8;
+            if (!(Current.OutlineWidth is >= 120 and <= 1200)) Current.OutlineWidth = 280;
         }
         catch
         {

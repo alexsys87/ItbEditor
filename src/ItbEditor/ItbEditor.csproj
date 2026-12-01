@@ -14,10 +14,16 @@
 
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <!-- Code editor (folding, completion, rendering of large files): MIT -->
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ItbEditor.Core\ItbEditor.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ItbEditor.UiTests" />
   </ItemGroup>
 
   <ItemGroup>

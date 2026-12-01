@@ -484,4 +484,22 @@
     <sys:String x:Key="Chk.Summary">{0}: найдено замечаний: {1}.</sys:String>
     <sys:String x:Key="Chk.NotDtb">Данные не являются DTB.</sys:String>
     <sys:String x:Key="Chk.ImageOk">Проблем не найдено.</sys:String>
+    <sys:String x:Key="Dts.GoToDefinitionTip">Перейти к определению (F12, Ctrl+щелчок); назад: Alt+←</sys:String>
+    <sys:String x:Key="Dts.FindReferencesTip">Найти ссылки на метку (Shift+F12)</sys:String>
+    <sys:String x:Key="Dts.CollapseAll">Свернуть все узлы</sys:String>
+    <sys:String x:Key="Dts.ExpandAll">Развернуть всё</sys:String>
+    <sys:String x:Key="Dts.ToggleComment">Закомментировать / раскомментировать строки (Ctrl+/)</sys:String>
+    <sys:String x:Key="Dts.OutlineTip">Структура узлов (Ctrl+Shift+O)</sys:String>
+    <sys:String x:Key="Dts.Outline">Структура</sys:String>
+    <sys:String x:Key="Dts.OutlineFilter">Фильтр по имени или метке</sys:String>
+    <sys:String x:Key="Dts.LiveTip">Проверяется при наборе; щёлкните, чтобы открыть список</sys:String>
+    <sys:String x:Key="Dts.LiveOk">проблем нет</sys:String>
+    <sys:String x:Key="Dts.NoLabelAtCaret">Поставьте курсор на метку или ссылку &amp;label.</sys:String>
+    <sys:String x:Key="Dts.Definition">определение</sys:String>
+    <sys:String x:Key="Dts.Reference">ссылка</sys:String>
+    <sys:String x:Key="Dts.ReferencesTitle">{0}: ссылок — {1}</sys:String>
+    <sys:String x:Key="Set.TabWidth">Ширина табуляции</sys:String>
+    <sys:String x:Key="Set.LiveCheck">Проверять исходник при наборе (ошибки и предупреждения dtc подчёркиваются)</sys:String>
+    <sys:String x:Key="Set.AutoComplete">Показывать подсказки при наборе (иначе Ctrl+Пробел)</sys:String>
+    <sys:String x:Key="Set.EditorKeys">Ctrl+Пробел — подсказки · F12 / Ctrl+щелчок — к определению · Alt+← — назад · Shift+F12 — ссылки · Ctrl+/ — комментарий · Ctrl+D — дублировать · Alt+↑/↓ — переместить строки · Ctrl+Shift+K — удалить строку · Ctrl+Shift+[ / ] — свернуть · Ctrl+Shift+O — структура · Ctrl+колесо — масштаб · F8 / Shift+F8 — следующая / предыдущая ошибка</sys:String>
 </ResourceDictionary>
