@@ -52,6 +52,7 @@ public partial class MainWindow
         TreePage.Visibility = tag == "Tree" ? Visibility.Visible : Visibility.Collapsed;
         DtsPage.Visibility = tag == "Dts" ? Visibility.Visible : Visibility.Collapsed;
         ComparePage.Visibility = tag == "Compare" ? Visibility.Visible : Visibility.Collapsed;
+        OverlayPage.Visibility = tag == "Overlay" ? Visibility.Visible : Visibility.Collapsed;
         UImagePage.Visibility = tag == "UImage" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = tag == "Settings" ? Visibility.Visible : Visibility.Collapsed;
         if (tag == "Tree") TreePage.RefreshIfNeeded();

@@ -91,6 +91,8 @@
     <sys:String x:Key="Dlg.OpenKey">Open keys or certificates</sys:String>
     <sys:String x:Key="Dlg.OpenUbootDtb">Open the U-Boot device tree (control DTB)</sys:String>
     <sys:String x:Key="Dlg.OpenUImage">Open legacy uImage</sys:String>
+    <sys:String x:Key="Dlg.OverlayBase">Choose the base device tree</sys:String>
+    <sys:String x:Key="Dlg.OverlayFiles">Choose overlays</sys:String>
     <sys:String x:Key="Dlg.PickPayload">Choose data file</sys:String>
     <sys:String x:Key="Dlg.ReplaceData">Choose the new data file</sys:String>
     <sys:String x:Key="Dlg.SaveDtb">Save compiled device tree</sys:String>
@@ -142,6 +144,7 @@
     <sys:String x:Key="Filter.Fit">FIT images (*.itb;*.ub;*.fit;*.img)|*.itb;*.ub;*.fit;*.img</sys:String>
     <sys:String x:Key="Filter.Its">FIT image sources (*.its)|*.its</sys:String>
     <sys:String x:Key="Filter.Keys">Keys and certificates (*.key;*.pem;*.crt;*.pub)|*.key;*.pem;*.crt;*.pub;*.der;*.cer</sys:String>
+    <sys:String x:Key="Filter.Overlay">Overlays (*.dtbo;*.dtso;*.dts)|*.dtbo;*.dtso;*.dts</sys:String>
     <sys:String x:Key="Filter.Text">Text files (*.txt)|*.txt</sys:String>
     <sys:String x:Key="Filter.UImage">Legacy U-Boot images (*.ub;*.uimg;uImage*;*.img)|*.ub;*.uimg;uImage*;*.img</sys:String>
     <sys:String x:Key="Fit.AddConfig">Add configuration</sys:String>
@@ -263,9 +266,38 @@
     <sys:String x:Key="Nav.Dts">DTS editor</sys:String>
     <sys:String x:Key="Nav.Fit">FIT image</sys:String>
     <sys:String x:Key="Nav.Hint">Drop a file onto the window to open it.</sys:String>
+    <sys:String x:Key="Nav.Overlay">Overlays</sys:String>
     <sys:String x:Key="Nav.Settings">Settings</sys:String>
     <sys:String x:Key="Nav.Tree">Device tree</sys:String>
     <sys:String x:Key="Nav.UImage">Legacy uImage</sys:String>
+    <sys:String x:Key="Ov.AddFiles">Add files…</sys:String>
+    <sys:String x:Key="Ov.AddImage">Add FIT image</sys:String>
+    <sys:String x:Key="Ov.Applied">{0} overlays applied</sys:String>
+    <sys:String x:Key="Ov.Apply">Apply overlays</sys:String>
+    <sys:String x:Key="Ov.ApplyFailed">{0} cannot be applied: {1}</sys:String>
+    <sys:String x:Key="Ov.Base">Base device tree</sys:String>
+    <sys:String x:Key="Ov.BaseIsOverlay">{0} is an overlay, not a base device tree.</sys:String>
+    <sys:String x:Key="Ov.ConfigNoOverlays">Configuration {0} has only one device tree, no overlays.</sys:String>
+    <sys:String x:Key="Ov.DocumentIsFit">The open document is a FIT image; choose one of its DTB images instead.</sys:String>
+    <sys:String x:Key="Ov.Failed">Overlay not applied</sys:String>
+    <sys:String x:Key="Ov.FileIsFit">{0} is a FIT image; open it and choose one of its DTB images.</sys:String>
+    <sys:String x:Key="Ov.FromFit">From a FIT configuration</sys:String>
+    <sys:String x:Key="Ov.FromFitHint">A configuration whose fdt property lists several device trees (fdt = "base", "overlay-1", ...) makes U-Boot apply the overlays to the first one at boot. This loads exactly that set from the open FIT image.</sys:String>
+    <sys:String x:Key="Ov.Hint">Overlays are .dtbo files (dtc -@ with /plugin/) or .dtso sources. The base must have a __symbols__ node for overlays that refer to its labels: DTS sources are compiled with -@ automatically. The result is the same as U-Boot's "fdt apply" and fdtoverlay; nodes that already have a phandle in the base keep it, as in current libfdt.</sys:String>
+    <sys:String x:Key="Ov.LoadConfig">Load base and overlays</sys:String>
+    <sys:String x:Key="Ov.NoBase">Choose the base device tree (DTB or DTS, the current document or a DTB image of the open FIT).</sys:String>
+    <sys:String x:Key="Ov.NoImage">The open FIT image has no image '{0}'.</sys:String>
+    <sys:String x:Key="Ov.NoOverlays">Add at least one overlay.</sys:String>
+    <sys:String x:Key="Ov.NotDtb">{0} does not contain a device tree.</sys:String>
+    <sys:String x:Key="Ov.NotOverlay">{0} is not an overlay (it has no fragments with __overlay__; compile it with /plugin/).</sys:String>
+    <sys:String x:Key="Ov.OpenTree">Open in the tree editor</sys:String>
+    <sys:String x:Key="Ov.Overlays">Overlays (applied in this order)</sys:String>
+    <sys:String x:Key="Ov.Result">Result</sys:String>
+    <sys:String x:Key="Ov.ResultText">{0} overlays applied to {1}: {2} nodes added, {3} properties added or changed; {4} bytes.</sys:String>
+    <sys:String x:Key="Ov.SaveDtb">Save DTB…</sys:String>
+    <sys:String x:Key="Ov.ShowChanges">Changes against the base</sys:String>
+    <sys:String x:Key="Ov.Title">Apply device tree overlays</sys:String>
+    <sys:String x:Key="Ov.UseImage">Use FIT image</sys:String>
     <sys:String x:Key="Recent.Empty">No recent files</sys:String>
     <sys:String x:Key="Set.About">About</sys:String>
     <sys:String x:Key="Set.AboutText" xml:space="preserve">ITB Editor {0} — editor for U-Boot FIT (.itb/.ub) and legacy uImage images with a built-in device tree compiler and decompiler.&#10;Written in pure C# (.NET {1}, WPF, WPF-UI); no native tools such as dtc or mkimage are required.&#10;Supported: FIT embedded/external data, crc32, crc16-ccitt, md5, sha1, sha256, sha384, sha512 hashes, gzip, lzma, lz4, zstd and bzip2 compression, ITS import/export, DTS preprocessor (#include, #define, #if), labels, phandles, overlays and __symbols__.</sys:String>
