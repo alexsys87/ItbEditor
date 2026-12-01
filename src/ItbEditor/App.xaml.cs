@@ -20,6 +20,7 @@ public partial class App : Application
         window.Show();
 
         if (e.Args.Length > 0) window.OpenPath(e.Args[0]);
+        _ = window.CheckForUpdatesOnStartupAsync();
     }
 
     private async void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

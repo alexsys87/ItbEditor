@@ -1,17 +1,38 @@
 # ITB Editor
 
 Редактор образов U-Boot **FIT** (`.itb`, `.ub`, `.fit`) и **legacy uImage** со встроенным компилятором/декомпилятором дерева устройств (DTS ⇄ DTB).
-WPF на .NET 10, интерфейс Fluent на [WPF-UI](https://github.com/lepoco/wpfui) 4.3.0. Две темы (светлая / тёмная) и два языка (English — основной, русский), переключаются на лету.
+WPF на .NET 8 и .NET 10 (собираются оба варианта), интерфейс Fluent на [WPF-UI](https://github.com/lepoco/wpfui) 4.3.0. Две темы (светлая / тёмная) и два языка (English — основной, русский), переключаются на лету.
 
 Вся работа с форматами написана на чистом C#. Внешние программы (`dtc`, `mkimage`, `dumpimage`) и нативные библиотеки не нужны.
 
+## Установка
+
+Готовые сборки лежат на странице [Releases](https://github.com/alexsys87/ItbEditor/releases). Каждый релиз собирается в двух вариантах, под .NET 8 и под .NET 10:
+
+| Файл | Что это |
+|---|---|
+| `ItbEditor-netN-win-x64.msi` | установщик: ставит программу в `Program Files\ItbEditor-netN`, создаёт ярлыки в меню «Пуск» и на рабочем столе; .NET отдельно ставить не нужно |
+| `ItbEditor-netN-win-x64-standalone.zip` | один `ItbEditor.exe`, работает без установленного .NET |
+| `ItbEditor-netN-win-x64.zip` | папка с программой; нужен установленный .NET N Desktop Runtime |
+| `SHA256SUMS.txt` | контрольные суммы всех файлов |
+
+Варианты .NET 8 и .NET 10 устанавливаются независимо и могут стоять рядом.
+
+## Обновление
+
+**Настройки → Обновления**: программа проверяет релизы этого репозитория на GitHub и скачивает файл того же варианта, из которого она сама была установлена (MSI, одиночный exe или zip, для своей версии .NET). Перед сохранением SHA-256 файла сверяется с `SHA256SUMS.txt` релиза.
+- Установленная из MSI копия: кнопка «Установить» закрывает программу (предварительно спросив о несохранённых документах) и запускает установщик новой версии поверх старой.
+- Одиночный exe или zip: архив скачивается в папку «Загрузки», файлы нужно заменить вручную.
+
+При запуске программа проверяет обновления не чаще раза в 20 часов (можно отключить); найденная версия показывается в строке состояния. Предварительные версии предлагаются, только если включён соответствующий переключатель.
+
 ## Сборка
 
-Требуется Windows 10/11 и .NET 10 SDK (или Visual Studio 2026 с рабочей нагрузкой «Разработка классических приложений .NET»).
+Требуется Windows 10/11 и .NET 10 SDK (для варианта .NET 8 дополнительно .NET 8 SDK), или Visual Studio 2026 с рабочей нагрузкой «Разработка классических приложений .NET».
 
 ```
 dotnet build ItbEditor.sln -c Release
-dotnet run --project src/ItbEditor
+dotnet run --project src/ItbEditor -f net10.0-windows
 ```
 
 Тесты библиотеки `ItbEditor.Core` (работают и на Linux/macOS):
@@ -20,11 +41,30 @@ dotnet run --project src/ItbEditor
 dotnet test tests/ItbEditor.Core.Tests
 ```
 
-Самодостаточный exe-файл:
+Самодостаточный exe-файл (`-f net8.0-windows` для варианта .NET 8):
 
 ```
-dotnet publish src/ItbEditor -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/ItbEditor -f net10.0-windows -p:PublishProfile=win-x64-standalone
 ```
+
+Установщик MSI собирается из этого exe скриптом `installer/Build-Msi.ps1` (нужен [WiX Toolset](https://wixtoolset.org) 5: `dotnet tool install --global wix --version 5.0.2` и `wix extension add --global WixToolset.UI.wixext/5.0.2`):
+
+```
+./installer/Build-Msi.ps1 -PublishDirectory src/ItbEditor/bin/publish/net10.0-windows/win-x64-standalone -DotNetMajor 10 -ProductVersion 1.0.0
+```
+
+## Выпуск релиза
+
+Каждый push в `main` и каждый pull request собирает оба варианта, прогоняет тесты, собирает MSI и проверяет его установку и удаление (`.github/workflows/build.yml`). Результаты доступны как артефакты запуска.
+
+Релиз публикуется тегом `v<major>.<minor>.<patch>`:
+
+```
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+Workflow `.github/workflows/release.yml` берёт версию программы из тега, собирает для .NET 8 и .NET 10 MSI, одиночный exe и zip, считает `SHA256SUMS.txt` и создаёт GitHub Release с автоматическим описанием изменений. Тег с суффиксом (`v1.1.0-beta.1`) создаёт предварительный релиз. Номер версии в `Directory.Build.props` используется для сборок вне релиза; перед выпуском его удобно поднять до номера тега.
 
 Файл можно передать программе аргументом командной строки или перетащить в окно.
 
@@ -76,12 +116,15 @@ dotnet publish src/ItbEditor -c Release -r win-x64 --self-contained -p:PublishSi
 
 ## Структура
 ```
-src/ItbEditor.Core   — FDT, DTS-компилятор/декомпилятор, FIT, uImage (net10.0, без зависимостей)
-src/ItbEditor        — WPF-приложение (net10.0-windows, WPF-UI)
+src/ItbEditor.Core   — FDT, DTS-компилятор/декомпилятор, FIT, uImage, обновление с GitHub (net8.0/net10.0, без зависимостей)
+src/ItbEditor        — WPF-приложение (net8.0-windows/net10.0-windows, WPF-UI)
   Views/             — FIT-образ, дерево устройств, редактор DTS, uImage, настройки
   Popups/            — диалоги (добавление образа, ввод, HEX-просмотр, отчёт)
   Controls/          — редактор кода с подсветкой
   Resources/         — Strings.en.xaml, Strings.ru.xaml
+tests/               — тесты ItbEditor.Core (xUnit)
+installer/           — сборка и проверка MSI (WiX 5)
+.github/workflows/   — CI (build.yml) и выпуск релиза по тегу (release.yml)
 ```
 
 Настройки хранятся в `%AppData%\ItbEditor\settings.json`.

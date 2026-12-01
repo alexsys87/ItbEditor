@@ -271,6 +271,7 @@
     <sys:String x:Key="Status.SavedText">Saved {0}</sys:String>
     <sys:String x:Key="Status.SignaturesInvalid">Note: existing signatures are no longer valid after modification</sys:String>
     <sys:String x:Key="Status.SignaturesRemoved">{0} signature nodes removed</sys:String>
+    <sys:String x:Key="Status.UpdateAvailable">Version {0} is available — see Settings → Updates</sys:String>
     <sys:String x:Key="Tip.BuildIts">Compile an image source (.its) into an .itb, like mkimage -f</sys:String>
     <sys:String x:Key="Tip.ExportIts">Write an .its file and all image data files, ready for mkimage</sys:String>
     <sys:String x:Key="Tip.ExtractAll">Save the data of every image into a folder</sys:String>
@@ -320,4 +321,25 @@
     <sys:String x:Key="UImg.Parts">Contents</sys:String>
     <sys:String x:Key="UImg.PartsHint">Multi-file images (type multi) contain several parts, e.g. kernel, ramdisk and device tree. Header and data CRC32 are recalculated on save.</sys:String>
     <sys:String x:Key="UImg.UpdateTime">Set creation time to now on save</sys:String>
+    <sys:String x:Key="Upd.Auto">Check for updates at startup</sys:String>
+    <sys:String x:Key="Upd.Available">Version {0} is available ({1}).</sys:String>
+    <sys:String x:Key="Upd.AvailableNoAsset">Version {0} is available, but it has no {1} file. Open the release page to download another variant.</sys:String>
+    <sys:String x:Key="Upd.Cancelled">Cancelled.</sys:String>
+    <sys:String x:Key="Upd.Check">Check for updates</sys:String>
+    <sys:String x:Key="Upd.CheckFailed">Update check failed: {0}</sys:String>
+    <sys:String x:Key="Upd.Checking">Checking GitHub for updates…</sys:String>
+    <sys:String x:Key="Upd.Current">Installed version {0} · updates from {1}</sys:String>
+    <sys:String x:Key="Upd.Download">Download</sys:String>
+    <sys:String x:Key="Upd.DownloadedArchive">Downloaded and verified (SHA-256): {0}. Close the program and replace its files with the contents of the archive.</sys:String>
+    <sys:String x:Key="Upd.DownloadedInstaller">Downloaded and verified (SHA-256): {0}. Press Install: the program closes and the installer starts.</sys:String>
+    <sys:String x:Key="Upd.DownloadFailed">Download failed: {0}</sys:String>
+    <sys:String x:Key="Upd.Downloading">Downloading {0}…</sys:String>
+    <sys:String x:Key="Upd.DownloadingProgress">Downloading {0}: {1} of {2}</sys:String>
+    <sys:String x:Key="Upd.Install">Install</sys:String>
+    <sys:String x:Key="Upd.Prerelease">pre-release</sys:String>
+    <sys:String x:Key="Upd.Prereleases">Offer pre-release versions</sys:String>
+    <sys:String x:Key="Upd.ReleaseNotes">Release notes</sys:String>
+    <sys:String x:Key="Upd.Section">Updates</sys:String>
+    <sys:String x:Key="Upd.ShowInFolder">Show in folder</sys:String>
+    <sys:String x:Key="Upd.UpToDate">You have the latest version ({0}).</sys:String>
 </ResourceDictionary>

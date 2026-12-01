@@ -75,6 +75,25 @@
                 </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Upd.Section}" />
+                    <TextBlock x:Name="UpdateVersionText" Margin="0,0,0,6" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="UpdateStatusText" Margin="0,0,0,6" TextWrapping="Wrap" />
+                    <ProgressBar x:Name="UpdateProgress" Height="4" Margin="0,0,0,8" Maximum="100" Visibility="Collapsed" />
+                    <WrapPanel Margin="0,0,0,10">
+                        <ui:Button x:Name="UpdateCheckButton" Margin="0,0,8,6" Click="OnCheckUpdates" Content="{DynamicResource Upd.Check}" Icon="{ui:SymbolIcon ArrowSync24}" Style="{StaticResource SmallButton}" />
+                        <ui:Button x:Name="UpdateDownloadButton" Margin="0,0,8,6" Appearance="Primary" Click="OnDownloadUpdate" Content="{DynamicResource Upd.Download}" Icon="{ui:SymbolIcon ArrowDownload24}" Style="{StaticResource SmallButton}" Visibility="Collapsed" />
+                        <ui:Button x:Name="UpdateInstallButton" Margin="0,0,8,6" Appearance="Primary" Click="OnInstallUpdate" Content="{DynamicResource Upd.Install}" Icon="{ui:SymbolIcon Box24}" Style="{StaticResource SmallButton}" Visibility="Collapsed" />
+                        <ui:Button x:Name="UpdateFolderButton" Margin="0,0,8,6" Click="OnShowUpdateInFolder" Content="{DynamicResource Upd.ShowInFolder}" Icon="{ui:SymbolIcon FolderOpen24}" Style="{StaticResource SmallButton}" Visibility="Collapsed" />
+                        <ui:Button x:Name="UpdateNotesButton" Margin="0,0,8,6" Click="OnReleaseNotes" Content="{DynamicResource Upd.ReleaseNotes}" Icon="{ui:SymbolIcon Open24}" Style="{StaticResource SmallButton}" Visibility="Collapsed" />
+                        <ui:Button x:Name="UpdateCancelButton" Margin="0,0,8,6" Click="OnCancelUpdate" Content="{DynamicResource Common.Cancel}" Icon="{ui:SymbolIcon Dismiss24}" Style="{StaticResource SmallButton}" Visibility="Collapsed" />
+                    </WrapPanel>
+                    <ui:ToggleSwitch x:Name="AutoUpdateSwitch" Margin="0,0,0,10" Click="OnUpdateOptionChanged" Content="{DynamicResource Upd.Auto}" />
+                    <ui:ToggleSwitch x:Name="PrereleaseSwitch" Click="OnUpdateOptionChanged" Content="{DynamicResource Upd.Prereleases}" />
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardBorder}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource SectionTitle}" Text="{DynamicResource Set.About}" />

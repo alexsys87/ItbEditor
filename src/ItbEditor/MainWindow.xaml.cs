@@ -377,13 +377,44 @@ public partial class MainWindow
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
         if (_closeConfirmed) return;
-        bool dirty = DocumentState.Current.IsDirty || DtsPage.IsDirty || UImagePage.IsDirty;
-        if (!dirty) return;
+        if (!HasUnsavedChanges) return;
         e.Cancel = true;
-        if (!await ConfirmDiscardAsync()) return;
-        if (!await DtsPage.ConfirmDiscardAsync()) return;
-        if (!await UImagePage.ConfirmDiscardAsync()) return;
+        if (!await ConfirmDiscardAllAsync()) return;
         _closeConfirmed = true;
         await Dispatcher.InvokeAsync(Close);
+    }
+
+    private bool HasUnsavedChanges => DocumentState.Current.IsDirty || DtsPage.IsDirty || UImagePage.IsDirty;
+
+    /// <summary>Asks about every unsaved document. Returns false if the user cancelled.</summary>
+    private async Task<bool> ConfirmDiscardAllAsync() =>
+        await ConfirmDiscardAsync() && await DtsPage.ConfirmDiscardAsync() && await UImagePage.ConfirmDiscardAsync();
+
+    // ------------------------------------------------------------------ updates
+
+    /// <summary>Silent update check at startup; a found update is announced in the status bar.</summary>
+    public async Task CheckForUpdatesOnStartupAsync()
+    {
+        var updates = UpdateService.Instance;
+        await updates.CheckOnStartupAsync();
+        if (updates.HasRelease && updates.LastCheck?.Latest is { } latest)
+            SetStatus(Loc.F("Status.UpdateAvailable", latest.TagName));
+    }
+
+    /// <summary>Starts the downloaded installer and closes the program so it can be replaced.</summary>
+    public async Task InstallUpdateAndExitAsync()
+    {
+        if (!await ConfirmDiscardAllAsync()) return;
+        try
+        {
+            if (!UpdateService.Instance.StartInstaller()) return;
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex);
+            return;
+        }
+        _closeConfirmed = true;
+        Close();
     }
 }

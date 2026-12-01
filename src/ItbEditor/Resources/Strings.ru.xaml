@@ -271,6 +271,7 @@
     <sys:String x:Key="Status.SavedText">Сохранено: {0}</sys:String>
     <sys:String x:Key="Status.SignaturesInvalid">Внимание: после изменения существующие подписи недействительны</sys:String>
     <sys:String x:Key="Status.SignaturesRemoved">Удалено узлов подписи: {0}</sys:String>
+    <sys:String x:Key="Status.UpdateAvailable">Доступна версия {0} — см. Настройки → Обновления</sys:String>
     <sys:String x:Key="Tip.BuildIts">Скомпилировать описание образа (.its) в .itb, как mkimage -f</sys:String>
     <sys:String x:Key="Tip.ExportIts">Записать .its и файлы данных всех образов — готово для mkimage</sys:String>
     <sys:String x:Key="Tip.ExtractAll">Сохранить данные всех образов в папку</sys:String>
@@ -320,4 +321,25 @@
     <sys:String x:Key="UImg.Parts">Содержимое</sys:String>
     <sys:String x:Key="UImg.PartsHint">Образы типа multi содержат несколько частей, например ядро, ramdisk и дерево устройств. CRC32 заголовка и данных пересчитываются при сохранении.</sys:String>
     <sys:String x:Key="UImg.UpdateTime">При сохранении установить текущее время</sys:String>
+    <sys:String x:Key="Upd.Auto">Проверять обновления при запуске</sys:String>
+    <sys:String x:Key="Upd.Available">Доступна версия {0} ({1}).</sys:String>
+    <sys:String x:Key="Upd.AvailableNoAsset">Доступна версия {0}, но в ней нет файла {1}. Откройте страницу релиза, чтобы скачать другой вариант.</sys:String>
+    <sys:String x:Key="Upd.Cancelled">Отменено.</sys:String>
+    <sys:String x:Key="Upd.Check">Проверить обновления</sys:String>
+    <sys:String x:Key="Upd.CheckFailed">Не удалось проверить обновления: {0}</sys:String>
+    <sys:String x:Key="Upd.Checking">Проверка обновлений на GitHub…</sys:String>
+    <sys:String x:Key="Upd.Current">Установлена версия {0} · обновления из {1}</sys:String>
+    <sys:String x:Key="Upd.Download">Скачать</sys:String>
+    <sys:String x:Key="Upd.DownloadedArchive">Скачано и проверено (SHA-256): {0}. Закройте программу и замените её файлы содержимым архива.</sys:String>
+    <sys:String x:Key="Upd.DownloadedInstaller">Скачано и проверено (SHA-256): {0}. Нажмите «Установить»: программа закроется и запустится установщик.</sys:String>
+    <sys:String x:Key="Upd.DownloadFailed">Не удалось скачать: {0}</sys:String>
+    <sys:String x:Key="Upd.Downloading">Загрузка {0}…</sys:String>
+    <sys:String x:Key="Upd.DownloadingProgress">Загрузка {0}: {1} из {2}</sys:String>
+    <sys:String x:Key="Upd.Install">Установить</sys:String>
+    <sys:String x:Key="Upd.Prerelease">предварительная</sys:String>
+    <sys:String x:Key="Upd.Prereleases">Предлагать предварительные версии</sys:String>
+    <sys:String x:Key="Upd.ReleaseNotes">Описание релиза</sys:String>
+    <sys:String x:Key="Upd.Section">Обновления</sys:String>
+    <sys:String x:Key="Upd.ShowInFolder">Показать в папке</sys:String>
+    <sys:String x:Key="Upd.UpToDate">У вас последняя версия ({0}).</sys:String>
 </ResourceDictionary>
