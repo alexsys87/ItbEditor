@@ -231,6 +231,11 @@ public class DtsSourceTests
         Assert.Contains(status.Items, i => i.Text == "okay");
         var quoted = Complete("/ { n { status = |; }; };");
         Assert.Contains(quoted!.Items, i => i.Text == "\"disabled\"");
+        // a finished value: nothing more to offer until ',' or ';'
+        Assert.Null(Complete("/ { n { status = \"okay\"|\n }; };"));
+        Assert.Null(Complete("/ { n { status = \"okay\"|x\n }; };"));
+        Assert.Null(Complete("/ { n { status = \"okay\" /* c */ |\n }; };"));
+        Assert.Contains(Complete("/ { n { status = /* c */ ok|\n }; };")!.Items, i => i.Text == "\"okay\"");
         var algo = Complete("/ { images { k { hash-1 { algo = \"|\"; }; signature-1 { algo = \"x\"; }; }; }; };");
         Assert.Contains(algo!.Items, i => i.Text == "sha256");
         var type = Complete("/ { images { k { type = \"|\"; }; }; };", path: "a.its");

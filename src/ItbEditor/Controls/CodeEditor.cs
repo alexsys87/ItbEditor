@@ -627,7 +627,25 @@ public sealed class CodeEditor : Border
             while (s > 0 && DtsLexer.IsNameChar(doc.GetCharAt(s - 1))) s--;
             trigger = caret - s == 2 || s > 0 && doc.GetCharAt(s - 1) == '&' && caret - s == 1;
         }
-        if (trigger) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowCompletion(explicitly: c is '&' or '#' or '"' or '<' or '/'));
+        if (!trigger) return;
+        int version = _version;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            // typed on meanwhile (fast typing, a busy UI thread): only if the caret is still in the same word
+            if (_version != version && !StillInWord(caret)) return;
+            ShowCompletion(explicitly: c is '&' or '#' or '"' or '<' or '/');
+        });
+    }
+
+    /// <summary>Whether only name characters were typed between the offset and the caret.</summary>
+    private bool StillInWord(int from)
+    {
+        int caret = _editor.CaretOffset;
+        var doc = _editor.Document;
+        if (caret < from || caret - from > 128 || caret > doc.TextLength) return false;
+        for (int i = from; i < caret; i++)
+            if (!DtsLexer.IsNameChar(doc.GetCharAt(i))) return false;
+        return true;
     }
 
     private bool InIncludePath(int caret)

@@ -552,7 +552,8 @@ public static class DtsLanguage
                 var items = MacroItems(model, index).Concat(LabelItems(model, index, withAmpersand: true)).ToList();
                 return Result(start, text, offset, items);
             }
-            // a value that is not started yet: offer the known strings with their quotes
+            // a value that is not started yet (after '=' or ','): offer the known strings with their quotes
+            if (PreviousSignificant(model, start) is not ('=' or ',')) return null;
             var values = DtsCatalog.ValuesOf(prop.Name, prop.Node)
                 .Select(v => new DtsCompletionItem($"\"{v.Name}\"", DtsCompletionKind.Value, v.Description.Length > 0 ? v.Description : null, $"\"{v.Name}\""))
                 .ToList();
@@ -583,7 +584,7 @@ public static class DtsLanguage
         {
             // the caret is before this token; the previous one may end here
             var prev = model.TokenAt(offset - 1, touching: false);
-            return prev is { } p && p.End == offset ? p : null;
+            t = prev is { } p && p.End == offset ? p : null;
         }
         if (t is { Type: DtsTokenType.String } s && offset == s.End && s.Length >= 2 && model.Text[s.End - 1] == '"') return null; // after the closing quote
         return t;
@@ -621,6 +622,23 @@ public static class DtsLanguage
             if (t is { Type: DtsTokenType.Keyword } k && model.TokenText(k) == "/omit-if-no-ref/") return true;
             char ch = model.Text[i];
             return ch is '{' or ';' or '}';
+        }
+    }
+
+    /// <summary>The character before the offset, skipping white space and comments ('\0' at the start).</summary>
+    private static char PreviousSignificant(DtsSourceModel model, int offset)
+    {
+        int i = offset - 1;
+        while (true)
+        {
+            while (i >= 0 && char.IsWhiteSpace(model.Text[i])) i--;
+            if (i < 0) return '\0';
+            if (model.TokenAt(i, touching: false) is { Type: DtsTokenType.Comment } c)
+            {
+                i = c.Start - 1;
+                continue;
+            }
+            return model.Text[i];
         }
     }
 

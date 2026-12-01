@@ -330,27 +330,36 @@ public class DtsEditorUiTests
         var code = page.Code;
         Assert.True(code.LineCount > 16000);
 
-        // typing in the middle: every key, with the editor rendering in between
-        code.GoToOffset(code.Text.IndexOf("status = \"okay\";", code.Text.Length / 2, StringComparison.Ordinal));
+        // typing in the middle: every key, with the editor (completion lists included) running in between
+        int at = code.Text.IndexOf("status = \"okay\";", code.Text.Length / 2, StringComparison.Ordinal);
+        code.GoToOffset(at);
         sw.Restart();
-        foreach (var c in "\r\n\t\t\tlabel = \"typed\";") code.TextEditor.TextArea.PerformTextInput(c.ToString());
+        foreach (var c in "label = \"typed\";\r")
+        {
+            code.TextEditor.TextArea.PerformTextInput(c.ToString());
+            await UiHost.Idle(0);
+        }
         code.CompletionWindow?.Close();
-        await UiHost.Idle(0);
         var typing = sw.Elapsed;
-        Assert.True(typing < TimeSpan.FromSeconds(3), $"typing 22 characters took {typing.TotalMilliseconds:F0} ms");
+        Assert.Contains("\t\t\tlabel = \"typed\";\n\t\t\tstatus = \"okay\";", code.Text);
+        Assert.True(typing < TimeSpan.FromSeconds(3), $"typing 17 characters took {typing.TotalMilliseconds:F0} ms");
 
-        // completion with 2000 labels
+        // completion with 2000 labels in a value, on a new line after "status"
+        code.GoToOffset(code.TextEditor.Document.GetLineByOffset(code.CaretOffset).EndOffset);
+        foreach (var c in "\rresets = <") code.TextEditor.TextArea.PerformTextInput(c.ToString());
+        await UiHost.Idle(0);
+        code.CompletionWindow?.Close();
         sw.Restart();
         code.TextEditor.TextArea.PerformTextInput("&");
-        Assert.True(await UiHost.Until(() => code.CompletionWindow != null, 5000));
-        Assert.True(code.CompletionTexts.Count >= 2000);
+        Assert.True(await UiHost.Until(() => code.CompletionWindow != null, 5000), "no completion after '&'");
         var completion = sw.Elapsed;
+        Assert.True(code.CompletionTexts.Count >= 2000, $"{code.CompletionTexts.Count} items: {string.Join(", ", code.CompletionTexts.Take(5))}");
         code.CompletionWindow!.Close();
         Assert.True(completion < TimeSpan.FromSeconds(3), $"completion took {completion.TotalMilliseconds:F0} ms");
         Console.WriteLine($"big file: open {openTime.TotalMilliseconds:F0} ms, typing {typing.TotalMilliseconds:F0} ms, completion {completion.TotalMilliseconds:F0} ms");
         var times = Environment.GetEnvironmentVariable("ITBEDITOR_UI_SCREENSHOTS");
         if (!string.IsNullOrEmpty(times))
-            File.WriteAllText(Path.Combine(times, "timings.txt"), $"open {openTime.TotalMilliseconds:F0} ms; typing 22 chars {typing.TotalMilliseconds:F0} ms; completion {completion.TotalMilliseconds:F0} ms\n");
+            File.WriteAllText(Path.Combine(times, "timings.txt"), $"open {openTime.TotalMilliseconds:F0} ms; typing 17 chars {typing.TotalMilliseconds:F0} ms; completion {completion.TotalMilliseconds:F0} ms\n");
         page.MarkClean();
     });
 
