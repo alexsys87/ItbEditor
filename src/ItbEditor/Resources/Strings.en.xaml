@@ -501,5 +501,5 @@
     <sys:String x:Key="Set.TabWidth">Tab width</sys:String>
     <sys:String x:Key="Set.LiveCheck">Check the source while typing (errors and dtc warnings are underlined)</sys:String>
     <sys:String x:Key="Set.AutoComplete">Show completions while typing (else Ctrl+Space)</sys:String>
-    <sys:String x:Key="Set.EditorKeys">Ctrl+Space completion · F12 / Ctrl+click go to definition · Alt+Left back · Shift+F12 references · Ctrl+/ comment · Ctrl+D duplicate · Alt+Up/Down move lines · Ctrl+Shift+K delete line · Ctrl+Shift+[ / ] fold · Ctrl+Shift+O outline · Ctrl+wheel zoom</sys:String>
+    <sys:String x:Key="Set.EditorKeys">Ctrl+Space completion · F12 / Ctrl+click go to definition · Alt+Left back · Shift+F12 references · Ctrl+/ comment · Ctrl+D duplicate · Alt+Up/Down move lines · Ctrl+Shift+K delete line · Ctrl+Shift+[ / ] fold · Ctrl+Shift+O outline · Ctrl+wheel zoom · F8 / Shift+F8 next / previous problem</sys:String>
 </ResourceDictionary>

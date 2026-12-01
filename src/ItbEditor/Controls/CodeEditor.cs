@@ -440,6 +440,19 @@ public sealed class CodeEditor : Border
         _diagnosticMargin.InvalidateVisual();
     }
 
+    /// <summary>F8 / Shift+F8: the next (or previous) diagnostic after the caret, wrapping around.</summary>
+    public bool GoToNextDiagnostic(bool backwards = false)
+    {
+        var all = _markers.OrderBy(m => m.StartOffset).ToList();
+        if (all.Count == 0) return false;
+        int caret = _editor.CaretOffset;
+        var next = backwards
+            ? all.LastOrDefault(m => m.StartOffset < caret - (_editor.SelectionLength > 0 ? _editor.SelectionLength : 0)) ?? all[^1]
+            : all.FirstOrDefault(m => m.StartOffset > caret - (_editor.SelectionLength > 0 ? _editor.SelectionLength : 0)) ?? all[0];
+        GoToOffset(next.StartOffset, next.Length);
+        return true;
+    }
+
     /// <summary>Old name: underlines whole lines.</summary>
     public void MarkLines(IEnumerable<int> errorLines, IEnumerable<int> warningLines) =>
         SetDiagnostics(errorLines.Select(l => new EditorDiagnostic(l, 1, DtsSeverity.Error, ""))
@@ -676,6 +689,11 @@ public sealed class CodeEditor : Border
         if (mods == ModifierKeys.Control && key == Key.Space)
         {
             ShowCompletion();
+            e.Handled = true;
+        }
+        else if (key == Key.F8 && mods is ModifierKeys.None or ModifierKeys.Shift)
+        {
+            GoToNextDiagnostic(mods == ModifierKeys.Shift);
             e.Handled = true;
         }
         else if (mods == ModifierKeys.None && key == Key.F12)

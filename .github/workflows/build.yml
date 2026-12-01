@@ -46,6 +46,7 @@ jobs:
       - name: UI screenshots in the log
         if: always() && matrix.dotnet == '10'
         run: |
+          Get-Content "artifacts/ui-net${{ matrix.dotnet }}/timings.txt" -ErrorAction SilentlyContinue
           Get-ChildItem "artifacts/ui-net${{ matrix.dotnet }}/*.png" -ErrorAction SilentlyContinue | ForEach-Object {
             "=== BEGIN $($_.Name)"
             [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName), 'InsertLineBreaks')

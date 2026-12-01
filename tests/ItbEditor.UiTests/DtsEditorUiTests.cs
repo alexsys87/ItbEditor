@@ -166,6 +166,13 @@ public class DtsEditorUiTests
         await UiHost.Idle(100);
         Assert.Equal(2, code.OccurrenceCount);
 
+        // F8: to the warning; the footer shows the full path of the node under the caret
+        Assert.True(code.GoToNextDiagnostic());
+        Assert.Equal("regulator@1", code.SelectedText);
+        code.GoToOffset(Offset(code, "compatible = \"atmel,24c02\""));
+        await UiHost.Idle(200);
+        Assert.Equal("/soc/i2c@3000/eeprom@50", page.NodePathText.Text);
+
         UiHost.Screenshot(UiHost.Window, "1-editor-dark");
         code.FoldAll(true);
         await UiHost.Idle(200);
@@ -288,6 +295,51 @@ public class DtsEditorUiTests
         code.TextEditor.TextArea.PerformTextInput("debounce-interval = <10>;");
         await UiHost.Idle(700);
         Assert.Contains(page.OutlineTree.Items.Cast<OutlineItem>().SelectMany(Flatten), i => i.Name == "buttons");
+        page.MarkClean();
+    });
+
+    [Fact]
+    public void A_large_source_stays_fast_while_typing() => UiHost.Run(async () =>
+    {
+        WriteFiles();
+        var sb = new System.Text.StringBuilder("/dts-v1/;\n\n/ {\n\t#address-cells = <1>;\n\t#size-cells = <1>;\n\n\tsoc {\n\t\tcompatible = \"simple-bus\";\n\t\t#address-cells = <1>;\n\t\t#size-cells = <1>;\n\t\tranges;\n");
+        for (int i = 0; i < 2000; i++)
+            sb.Append($"\n\t\tdev{i}: device@{0x10000 + i * 0x100:x} {{\n\t\t\tcompatible = \"vendor,device\";\n\t\t\treg = <0x{0x10000 + i * 0x100:x} 0x100>;\n\t\t\tclocks = <&dev{Math.Max(0, i - 1)} 0>;\n\t\t\t/* device {i} */\n\t\t\tstatus = \"okay\";\n\t\t}};\n");
+        sb.Append("\t};\n};\n");
+        var big = Path.Combine(UiHost.WorkDir, "big.dts");
+        File.WriteAllText(big, sb.ToString());
+
+        var page = UiHost.Window.DtsPage;
+        page.MarkClean();
+        UiHost.Window.Navigate("Dts");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(await page.OpenFileAsync(big));
+        Assert.True(await UiHost.Until(() => page.Code.FoldingCount > 2000, 20000));
+        var openTime = sw.Elapsed;
+        var code = page.Code;
+        Assert.True(code.LineCount > 16000);
+
+        // typing in the middle: every key, with the editor rendering in between
+        code.GoToOffset(code.Text.IndexOf("status = \"okay\";", code.Text.Length / 2, StringComparison.Ordinal));
+        sw.Restart();
+        foreach (var c in "\r\n\t\t\tlabel = \"typed\";") code.TextEditor.TextArea.PerformTextInput(c.ToString());
+        code.CompletionWindow?.Close();
+        await UiHost.Idle(0);
+        var typing = sw.Elapsed;
+        Assert.True(typing < TimeSpan.FromSeconds(3), $"typing 22 characters took {typing.TotalMilliseconds:F0} ms");
+
+        // completion with 2000 labels
+        sw.Restart();
+        code.TextEditor.TextArea.PerformTextInput("&");
+        Assert.True(await UiHost.Until(() => code.CompletionWindow != null, 5000));
+        Assert.True(code.CompletionTexts.Count >= 2000);
+        var completion = sw.Elapsed;
+        code.CompletionWindow!.Close();
+        Assert.True(completion < TimeSpan.FromSeconds(3), $"completion took {completion.TotalMilliseconds:F0} ms");
+        Console.WriteLine($"big file: open {openTime.TotalMilliseconds:F0} ms, typing {typing.TotalMilliseconds:F0} ms, completion {completion.TotalMilliseconds:F0} ms");
+        var times = Environment.GetEnvironmentVariable("ITBEDITOR_UI_SCREENSHOTS");
+        if (!string.IsNullOrEmpty(times))
+            File.WriteAllText(Path.Combine(times, "timings.txt"), $"open {openTime.TotalMilliseconds:F0} ms; typing 22 chars {typing.TotalMilliseconds:F0} ms; completion {completion.TotalMilliseconds:F0} ms\n");
         page.MarkClean();
     });
 

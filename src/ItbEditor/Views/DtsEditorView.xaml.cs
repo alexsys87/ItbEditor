@@ -415,13 +415,38 @@ public partial class DtsEditorView : UserControl
         }
     }
 
+    /// <summary>The full path of the node under the caret, in the footer.</summary>
+    private void UpdateNodePath(DtsSourceNode? node)
+    {
+        if (node == null)
+        {
+            NodePathText.Text = "";
+            return;
+        }
+        string? path = null;
+        try
+        {
+            path = Code.CurrentModel != null ? Code.Index.ResolvePath(node) : null;
+        }
+        catch (Exception)
+        {
+            // the path is a convenience
+        }
+        NodePathText.Text = path ?? node.SourcePath;
+    }
+
     /// <summary>Selects the node the caret is in (without moving the caret).</summary>
     private void SyncOutlineToCaret()
     {
-        if (OutlinePanel.Visibility != Visibility.Visible || _outline.Count == 0) return;
+        if (OutlinePanel.Visibility != Visibility.Visible || _outline.Count == 0)
+        {
+            if (Code.CurrentModel is { } m) UpdateNodePath(m.EnclosingNode(Code.CaretOffset));
+            return;
+        }
         // only with a current parse: no parse on every caret move while typing
         if (Code.CurrentModel is not { } model) return;
         var node = model.EnclosingNode(Code.CaretOffset);
+        UpdateNodePath(node);
         var item = node == null ? null : Flatten(_outline).FirstOrDefault(i => i.Node.Start == node.Start && i.Node.Name == node.Name);
         if (item == null || item.IsSelected) return;
         _syncingOutline = true;

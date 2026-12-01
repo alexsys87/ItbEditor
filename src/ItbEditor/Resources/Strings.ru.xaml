@@ -501,5 +501,5 @@
     <sys:String x:Key="Set.TabWidth">Ширина табуляции</sys:String>
     <sys:String x:Key="Set.LiveCheck">Проверять исходник при наборе (ошибки и предупреждения dtc подчёркиваются)</sys:String>
     <sys:String x:Key="Set.AutoComplete">Показывать подсказки при наборе (иначе Ctrl+Пробел)</sys:String>
-    <sys:String x:Key="Set.EditorKeys">Ctrl+Пробел — подсказки · F12 / Ctrl+щелчок — к определению · Alt+← — назад · Shift+F12 — ссылки · Ctrl+/ — комментарий · Ctrl+D — дублировать · Alt+↑/↓ — переместить строки · Ctrl+Shift+K — удалить строку · Ctrl+Shift+[ / ] — свернуть · Ctrl+Shift+O — структура · Ctrl+колесо — масштаб</sys:String>
+    <sys:String x:Key="Set.EditorKeys">Ctrl+Пробел — подсказки · F12 / Ctrl+щелчок — к определению · Alt+← — назад · Shift+F12 — ссылки · Ctrl+/ — комментарий · Ctrl+D — дублировать · Alt+↑/↓ — переместить строки · Ctrl+Shift+K — удалить строку · Ctrl+Shift+[ / ] — свернуть · Ctrl+Shift+O — структура · Ctrl+колесо — масштаб · F8 / Shift+F8 — следующая / предыдущая ошибка</sys:String>
 </ResourceDictionary>

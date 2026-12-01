@@ -131,6 +131,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="FileText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <TextBlock x:Name="NodePathText" Margin="0,0,16,0" MaxWidth="480" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 <TextBlock x:Name="LiveText" Margin="0,0,16,0" Cursor="Hand" Foreground="{DynamicResource TextFillColorSecondaryBrush}" MouseLeftButtonUp="OnLiveTextClicked" ToolTip="{DynamicResource Dts.LiveTip}" />
                 <TextBlock x:Name="CaretText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </StackPanel>
