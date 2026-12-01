@@ -93,6 +93,7 @@
                         BorderThickness="0"
                         KeyDown="OnOutlineKeyDown"
                         MouseLeftButtonUp="OnOutlineClicked"
+                        ScrollViewer.CanContentScroll="True"
                         VirtualizingPanel.IsVirtualizing="True"
                         VirtualizingPanel.VirtualizationMode="Recycling">
                         <TreeView.ItemContainerStyle>

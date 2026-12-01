@@ -350,8 +350,11 @@ public class DtsEditorUiTests
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Assert.True(await page.OpenFileAsync(big));
+        var loadTime = sw.Elapsed;
         Assert.True(await UiHost.Until(() => page.Code.FoldingCount > 2000, 20000));
         var openTime = sw.Elapsed;
+        await UiHost.Idle(0);
+        var outlineTime = sw.Elapsed;
         var code = page.Code;
         Assert.True(code.LineCount > 16000);
 
@@ -384,10 +387,10 @@ public class DtsEditorUiTests
         Assert.False(code.LineStartsInComment(line + 3));
         Assert.False(code.LineStartsInComment(code.LineCount));
 
-        Console.WriteLine($"big file: open {openTime.TotalMilliseconds:F0} ms, typing {typing.TotalMilliseconds:F0} ms (small file {baseline.TotalMilliseconds:F0} ms), completion {completion.TotalMilliseconds:F0} ms");
+        Console.WriteLine($"big file: open {openTime.TotalMilliseconds:F0} ms (text {loadTime.TotalMilliseconds:F0} ms, outline drawn {outlineTime.TotalMilliseconds:F0} ms), typing {typing.TotalMilliseconds:F0} ms (small file {baseline.TotalMilliseconds:F0} ms), completion {completion.TotalMilliseconds:F0} ms");
         var times = Environment.GetEnvironmentVariable("ITBEDITOR_UI_SCREENSHOTS");
         if (!string.IsNullOrEmpty(times))
-            File.WriteAllText(Path.Combine(times, "timings.txt"), $"open {openTime.TotalMilliseconds:F0} ms; typing 17 chars {typing.TotalMilliseconds:F0} ms (the same in a 45-line file {baseline.TotalMilliseconds:F0} ms); completion {completion.TotalMilliseconds:F0} ms\n");
+            File.WriteAllText(Path.Combine(times, "timings.txt"), $"open {openTime.TotalMilliseconds:F0} ms (text loaded {loadTime.TotalMilliseconds:F0} ms, outline drawn {outlineTime.TotalMilliseconds:F0} ms); typing 17 chars {typing.TotalMilliseconds:F0} ms (the same in a 45-line file {baseline.TotalMilliseconds:F0} ms); completion {completion.TotalMilliseconds:F0} ms\n");
         page.MarkClean();
     });
 
