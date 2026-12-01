@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using ItbEditor.Core.Dts;
 using ItbEditor.Services;
 
 namespace ItbEditor.Views;
@@ -37,6 +38,8 @@ public partial class SettingsView : UserControl
         FontSizeText.Text = S.EditorFontSize.ToString("0");
         IncludePathsBox.Text = string.Join(Environment.NewLine, S.IncludePaths);
         SymbolsCheck.IsChecked = S.GenerateSymbols;
+        ChecksCheck.IsChecked = S.RunDtsChecks;
+        DisabledChecksBox.Text = string.Join(" ", S.DisabledChecks);
         TimestampCheck.IsChecked = S.UpdateTimestampOnSave;
         HashesCheck.IsChecked = S.UpdateHashesOnSave;
         StripCheck.IsChecked = S.ExportStripGenerated;
@@ -107,8 +110,24 @@ public partial class SettingsView : UserControl
     {
         if (_loading) return;
         S.GenerateSymbols = SymbolsCheck.IsChecked == true;
+        S.RunDtsChecks = ChecksCheck.IsChecked == true;
         AppSettings.Save();
         MainWindow.Instance?.DtsPage.ApplySettings();
+    }
+
+    private async void OnDisabledChecksChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var names = DisabledChecksBox.Text
+            .Split([' ', ',', ';', '\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(n => n.StartsWith("no-", StringComparison.Ordinal) ? n[3..] : n)
+            .Distinct()
+            .ToList();
+        var unknown = names.Where(n => !DtsChecks.Names.Contains(n)).ToList();
+        S.DisabledChecks = names.Except(unknown).ToList();
+        AppSettings.Save();
+        DisabledChecksBox.Text = string.Join(" ", S.DisabledChecks);
+        if (unknown.Count > 0) await Dialogs.ErrorAsync(Loc.F("Set.UnknownChecks", string.Join(", ", unknown), string.Join(" ", DtsChecks.Names)));
     }
 
     private void OnFitOptionChanged(object sender, RoutedEventArgs e)

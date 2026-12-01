@@ -10,10 +10,13 @@ public enum DtsSeverity
 /// <summary>A compiler message with source location.</summary>
 public sealed record DtsDiagnostic(DtsSeverity Severity, string Message, string? File, int Line, int Column)
 {
+    /// <summary>Name of the dtc check that reported it (unit_address_vs_reg, ...), or null.</summary>
+    public string? Code { get; init; }
+
     public override string ToString()
     {
         var loc = File is null ? $"{Line}:{Column}" : $"{System.IO.Path.GetFileName(File)}:{Line}:{Column}";
-        return $"{loc}: {Severity.ToString().ToLowerInvariant()}: {Message}";
+        return $"{loc}: {Severity.ToString().ToLowerInvariant()}: {Message}{(Code != null ? $" [{Code}]" : "")}";
     }
 }
 

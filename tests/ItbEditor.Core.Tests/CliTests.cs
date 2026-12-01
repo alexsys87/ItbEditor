@@ -430,6 +430,44 @@ public class CliTests
     }
 
     [Fact]
+    public void Check_reports_dtc_findings_for_sources_blobs_and_fit_images()
+    {
+        using var tmp = new TempDir();
+        File.WriteAllText(tmp.File("bad.dts"), "/dts-v1/;\n/ {\n\t#address-cells = <1>;\n\t#size-cells = <1>;\n\tnode@1 { };\n};\n");
+        var r = Cli(["check", tmp.File("bad.dts")]);
+        Assert.Equal(1, r.Exit);
+        Assert.Contains("bad.dts:5:2: warning: /node@1: node has a unit name, but no reg or ranges property [unit_address_vs_reg]", r.Err);
+        Assert.Equal(0, Cli(["check", tmp.File("bad.dts"), "-W", "no-unit_address_vs_reg"]).Exit);
+        Assert.Equal(2, Cli(["check", tmp.File("bad.dts"), "-W", "no-such_check"]).Exit);
+
+        // compile reports them too, and --error makes one fail the build
+        Assert.Contains("[unit_address_vs_reg]", Cli(["compile", tmp.File("bad.dts"), "-o", tmp.File("bad.dtb")]).Err);
+        Assert.Equal(1, Cli(["compile", tmp.File("bad.dts"), "-o", tmp.File("x.dtb"), "--error", "unit_address_vs_reg"]).Exit);
+        Assert.DoesNotContain("unit_address_vs_reg", Cli(["compile", tmp.File("bad.dts"), "-o", tmp.File("y.dtb"), "--no-checks"]).Err);
+
+        var blob = Cli(["check", tmp.File("bad.dtb")]);
+        Assert.Equal(1, blob.Exit);
+        Assert.Contains("Warning (unit_address_vs_reg): /node@1: node has a unit name", blob.Err);
+        // what "dtc -I dtb" says about the overlay test data
+        var b = Cli(["check", DataPath("overlay", "base.dtb")]);
+        Assert.Equal(1, b.Exit);
+        Assert.Contains("Warning (gpios_property): /__symbols__:gpio: property size (17) is invalid, expected multiple of 4", b.Err);
+        Assert.Contains("Warning (graph_port): /client: graph port node name should be 'port'", b.Err);
+        // an overlay: unresolved (0xffffffff) references are skipped, as dtc does for /plugin/ sources
+        var o = Cli(["check", DataPath("overlay", "overlay.dtbo")]);
+        Assert.Contains("Relying on default #address-cells value", o.Err);
+        Assert.DoesNotContain("Invalid phandle", o.Err);
+
+        var fit = Cli(["check", DataPath("sig", "mkimage-signed.itb")]);
+        Assert.Equal(0, fit.Exit);
+        Assert.Contains("mkimage-signed.itb:fdt-1: OK", fit.Out);
+
+        var list = Cli(["check", "--list"]);
+        Assert.Contains("unique_unit_address\n", list.Out.Replace("\r", ""));
+        Assert.Contains("deprecated_gpio_property (off)", list.Out);
+    }
+
+    [Fact]
     public void Info_describes_every_kind_of_file()
     {
         var dtb = Cli(["info", DataPath("overlay", "base.dtb"), DataPath("overlay", "overlay.dtbo"), DataPath("sample.bin.gz")]);

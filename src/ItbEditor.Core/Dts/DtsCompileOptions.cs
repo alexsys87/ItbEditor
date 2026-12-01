@@ -18,6 +18,12 @@ public sealed class DtsCompileOptions
     /// <summary>Base directory for relative paths when the source has no file name.</summary>
     public string? BaseDirectory { get; set; }
 
+    /// <summary>Run dtc's semantic checks (reg format, unit addresses, buses, phandle arguments, ...); default true.</summary>
+    public bool RunChecks { get; set; } = true;
+
+    /// <summary>Which checks run (dtc -W / -E); null for dtc's defaults.</summary>
+    public DtsCheckOptions? CheckOptions { get; set; }
+
     /// <summary>Extra padding bytes added to the output blob (dtc -p).</summary>
     public int Padding { get; set; }
 

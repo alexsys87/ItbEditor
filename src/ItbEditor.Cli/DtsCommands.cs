@@ -18,7 +18,8 @@ public sealed class CompileCommand : Command
     public override string Details => """
         The source is run through the C preprocessor (#include, #define, #if) like
         "cpp -nostdinc -undef -x assembler-with-cpp" in the kernel build, then compiled as
-        dtc 1.7 does. The include/ folder next to the source is searched automatically.
+        dtc 1.7 does, with its checks (warnings such as unit_address_vs_reg; see "check").
+        The include/ folder next to the source is searched automatically.
         Without -o the blob is written next to the source (.dtb, or .dtbo for /plugin/).
 
         examples:
@@ -35,6 +36,7 @@ public sealed class CompileCommand : Command
         new(["-p", "--pad"], "N", "add N bytes of free space to the blob"),
         new(["--werror"], null, "treat warnings as errors"),
         .. Io.CompileOptions,
+        .. Io.CheckOptions,
     ];
 
     public override int Execute(ParsedArgs args, CliContext ctx)
@@ -110,5 +112,96 @@ public sealed class DecompileCommand : Command
         Io.WriteText(output, text, ctx);
         if (output != "-") ctx.Out.WriteLine($"{output}: {text.Split('\n').Length - 1} lines");
         return Cli.ExitOk;
+    }
+}
+
+/// <summary>dtc's checks on their own, also for blobs and the device trees inside FIT images.</summary>
+public sealed class CheckCommand : Command
+{
+    public override string Name => "check";
+    public override string Summary => "check device trees (sources, blobs, overlays, the DTBs of FIT images) like dtc";
+    public override string Arguments => "<file>...";
+
+    public override string Details => """
+        Runs dtc 1.7's checks: reg / ranges against #address-cells and #size-cells, unit
+        addresses, PCI / simple-bus / I2C / SPI buses, phandle arguments of clocks, gpios,
+        interrupts and other providers, interrupt-map, aliases, /chosen, OF graph ports, ...
+        Sources are compiled first. For a FIT image every flat_dt image is checked.
+        The exit status is 1 if anything is reported.
+
+        checks that are off by default (turn on with -W name):
+          {0}
+
+        examples:
+          itbeditor-cli check board.dts -I include
+          itbeditor-cli check board.dtb -W no-unique_unit_address
+          itbeditor-cli check image.itb
+        """.Replace("{0}", string.Join(", ", Core.Dts.DtsChecks.OffByDefault));
+
+    public override IReadOnlyList<OptionSpec> Options { get; } =
+    [
+        new(["-W", "--warning"], "CHECK", "turn a check on (-W name) or off (-W no-name)", Repeatable: true),
+        new(["--error"], "CHECK", "report a check as an error", Repeatable: true),
+        new(["-l", "--list"], null, "list the checks and exit"),
+        .. Io.CompileOptions,
+    ];
+
+    public override int Execute(ParsedArgs args, CliContext ctx)
+    {
+        if (args.Has("list"))
+        {
+            var off = Core.Dts.DtsChecks.OffByDefault;
+            foreach (var n in Core.Dts.DtsChecks.Names) ctx.Out.WriteLine(off.Contains(n) ? $"{n} (off)" : n);
+            return Cli.ExitOk;
+        }
+        if (args.Positional.Count == 0) throw new UsageException("expected at least one file");
+        var checks = Io.CreateCheckOptions(args);
+        int total = 0;
+        foreach (var path in args.Positional)
+        {
+            var bytes = Io.ReadBytes(path, ctx);
+            var name = path == "-" ? "<stdin>" : path;
+            if (!FdtBlob.HasMagic(bytes))
+            {
+                // a source: the compiler runs the checks and reports with file positions
+                var options = Io.CreateCompileOptions(args, path);
+                options.CheckOptions = checks;
+                var r = DtsCompiler.Compile(Io.DecodeText(bytes), Io.SourceName(path), options);
+                Io.PrintDiagnostics(r.Diagnostics, ctx);
+                int n = r.Diagnostics.Count(d => d.Severity != DtsSeverity.Info);
+                total += n;
+                ctx.Out.WriteLine(n == 0 ? $"{name}: OK" : $"{name}: {n} finding(s)");
+                continue;
+            }
+            var tree = FdtBlob.Read(bytes);
+            if (tree.Root.GetChild("images") != null)
+            {
+                var fit = Core.Fit.FitImage.Load(bytes);
+                var dtbs = fit.Images.Where(Core.Fit.FitImage.IsDeviceTree).ToList();
+                if (dtbs.Count == 0) ctx.Out.WriteLine($"{name}: no flat_dt images");
+                foreach (var img in dtbs)
+                {
+                    var payload = Core.Fit.FitImage.GetPayload(img);
+                    if (!FdtBlob.HasMagic(payload))
+                    {
+                        ctx.Err.WriteLine($"{name}:{img.Name}: error: the data is not a device tree blob");
+                        total++;
+                        continue;
+                    }
+                    total += Report($"{name}:{img.Name}", FdtBlob.Read(payload), checks, ctx);
+                }
+                continue;
+            }
+            total += Report(name, tree, checks, ctx);
+        }
+        return total == 0 ? Cli.ExitOk : Cli.ExitFailure;
+    }
+
+    private static int Report(string name, FdtTree tree, Core.Dts.DtsCheckOptions checks, CliContext ctx)
+    {
+        var findings = Core.Dts.DtsChecks.Run(tree, checks, FdtOverlay.IsOverlay(tree));
+        foreach (var f in findings) ctx.Err.WriteLine($"{name}: {f}");
+        ctx.Out.WriteLine(findings.Count == 0 ? $"{name}: OK" : $"{name}: {findings.Count} finding(s)");
+        return findings.Count;
     }
 }

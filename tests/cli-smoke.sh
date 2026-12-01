@@ -28,6 +28,17 @@ if have dtc; then
   echo "same bytes as dtc"
 fi
 
+step "check"
+# the overlay test base has two findings; dtc -I dtb reports the same ones
+if "$CLI" check base.dtb 2> check.txt; then echo "base.dtb has findings"; exit 1; fi
+grep -q 'Warning (graph_port): /client: graph port node name' check.txt
+if have dtc; then
+  dtc -I dtb -O dtb -o /dev/null base.dtb 2> dtc-check.txt || true
+  diff <(sed 's/^[^:]*: //' check.txt | sort) <(sed 's/^[^:]*: //' dtc-check.txt | sort)
+  echo "same findings as dtc"
+fi
+"$CLI" check base.dtb -W no-gpios_property -W no-graph_port
+
 step "overlay"
 "$CLI" overlay base.dtb "$DATA/overlay/overlay.dtbo" "$DATA/overlay/second.dtbo" --libfdt-phandles -o merged.dtb
 "$CLI" diff merged.dtb "$DATA/overlay/expected-two.dtb" -q

@@ -315,6 +315,10 @@
     <sys:String x:Key="Set.Language">Язык</sys:String>
     <sys:String x:Key="Set.StripGenerated">Удалять генерируемые значения (хэши, метку времени) при экспорте ITS</sys:String>
     <sys:String x:Key="Set.Symbols">Создавать __symbols__ (dtc -@)</sys:String>
+    <sys:String x:Key="Set.Checks">Проверять дерево при компиляции (проверки dtc: reg и ranges, unit-адреса, шины, аргументы phandle…)</sys:String>
+    <sys:String x:Key="Set.DisabledChecks">Отключённые проверки</sys:String>
+    <sys:String x:Key="Set.DisabledChecksHint">Имена проверок dtc через пробел, как dtc -W no-…: unique_unit_address avoid_unnecessary_addr_size simple_bus_reg …</sys:String>
+    <sys:String x:Key="Set.UnknownChecks" xml:space="preserve">Неизвестные имена проверок пропущены: {0}&#10;&#10;Проверки: {1}</sys:String>
     <sys:String x:Key="Set.Theme">Тема</sys:String>
     <sys:String x:Key="Set.ThemeDark">Тёмная</sys:String>
     <sys:String x:Key="Set.ThemeLight">Светлая</sys:String>
@@ -472,4 +476,12 @@
     <sys:String x:Key="Upd.Section">Обновления</sys:String>
     <sys:String x:Key="Upd.ShowInFolder">Показать в папке</sys:String>
     <sys:String x:Key="Upd.UpToDate">У вас последняя версия ({0}).</sys:String>
+    <sys:String x:Key="Chk.CheckTree">Проверить дерево устройств (проверки dtc)</sys:String>
+    <sys:String x:Key="Chk.CheckDtb">Проверить</sys:String>
+    <sys:String x:Key="Chk.Title">Проверка дерева устройств</sys:String>
+    <sys:String x:Key="Chk.NoDtbInFit">В образе FIT нет образов дерева устройств (flat_dt).</sys:String>
+    <sys:String x:Key="Chk.NoProblems">{0}: проблем не найдено.</sys:String>
+    <sys:String x:Key="Chk.Summary">{0}: найдено замечаний: {1}.</sys:String>
+    <sys:String x:Key="Chk.NotDtb">Данные не являются DTB.</sys:String>
+    <sys:String x:Key="Chk.ImageOk">Проблем не найдено.</sys:String>
 </ResourceDictionary>

@@ -75,10 +75,35 @@ internal static class Io
         new(["--no-cpp"], null, "do not run the C preprocessor (#include, #define)"),
     ];
 
+    public static readonly OptionSpec[] CheckOptions =
+    [
+        new(["-W", "--warning"], "CHECK", "turn a dtc check on (-W name) or off (-W no-name)", Repeatable: true),
+        new(["--error"], "CHECK", "report a dtc check as an error", Repeatable: true),
+        new(["--no-checks"], null, "skip the dtc checks"),
+    ];
+
+    /// <summary>-W name / -W no-name / --error name, like dtc.</summary>
+    public static DtsCheckOptions CreateCheckOptions(ParsedArgs args)
+    {
+        var o = new DtsCheckOptions();
+        void Add(string spec, HashSet<string> on)
+        {
+            bool off = spec.StartsWith("no-", StringComparison.Ordinal) || spec.StartsWith("no_", StringComparison.Ordinal);
+            var name = off ? spec[3..] : spec;
+            if (!DtsChecks.Names.Contains(name))
+                throw new UsageException($"unknown check '{name}' (checks: {string.Join(", ", DtsChecks.Names)})");
+            (off ? o.Disable : on).Add(name);
+        }
+        foreach (var w in args.GetAll("warning")) Add(w, o.Enable);
+        foreach (var e in args.GetAll("error")) Add(e, o.Errors);
+        return o;
+    }
+
     /// <summary>Compiler options like the DTS editor: base directory of the file and its include/ folder.</summary>
     public static DtsCompileOptions CreateCompileOptions(ParsedArgs args, string? sourcePath)
     {
-        var o = new DtsCompileOptions { Preprocess = !args.Has("no-cpp") };
+        var o = new DtsCompileOptions { Preprocess = !args.Has("no-cpp"), RunChecks = !args.Has("no-checks") };
+        if (o.RunChecks) o.CheckOptions = CreateCheckOptions(args);
         foreach (var dir in args.GetAll("include")) o.IncludePaths.Add(Path.GetFullPath(dir));
         foreach (var d in args.GetAll("define"))
         {

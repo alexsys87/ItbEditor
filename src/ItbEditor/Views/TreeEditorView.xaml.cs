@@ -465,6 +465,21 @@ public partial class TreeEditorView : UserControl
         }
     }
 
+    private async void OnCheckTree(object sender, RoutedEventArgs e)
+    {
+        if (Doc.Fit is not { } fit) return;
+        try
+        {
+            MainWindow.Instance?.FitPage.CommitPendingEdits();
+            var report = DtsCheckReport.Build(fit, Doc.DisplayName); // fast, and Loc needs the UI thread
+            DtsCheckReport.Show(Loc.T("Chk.Title"), report, this);
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex);
+        }
+    }
+
     private void OnCompareWithFile(object sender, RoutedEventArgs e)
     {
         if (MainWindow.Instance is not { } window) return;

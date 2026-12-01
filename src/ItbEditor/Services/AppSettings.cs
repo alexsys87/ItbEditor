@@ -10,6 +10,12 @@ public sealed class AppSettings
     public string Language { get; set; } = "en";
     public List<string> IncludePaths { get; set; } = [];
     public bool GenerateSymbols { get; set; }
+
+    /// <summary>Run dtc's semantic checks when compiling (warnings about reg, unit addresses, phandles, ...).</summary>
+    public bool RunDtsChecks { get; set; } = true;
+
+    /// <summary>Checks turned off (dtc -W no-name).</summary>
+    public List<string> DisabledChecks { get; set; } = [];
     public bool SyntaxHighlighting { get; set; } = true;
     public double EditorFontSize { get; set; } = 13;
     public bool UpdateTimestampOnSave { get; set; } = true;
@@ -34,6 +40,8 @@ public sealed class AppSettings
                 Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
             // a hand-edited file may contain nulls; the rest of the app relies on non-null values
             Current.IncludePaths ??= [];
+            Current.DisabledChecks ??= [];
+            Current.DisabledChecks.RemoveAll(p => p == null);
             Current.RecentFiles ??= [];
             Current.Theme ??= "Dark";
             Current.Language ??= "en";
