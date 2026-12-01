@@ -23,7 +23,7 @@
         </Border>
 
         <StackPanel x:Name="EmptyState" Grid.Row="1" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <ui:SymbolIcon HorizontalAlignment="Center" FontSize="56" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Symbol="WrenchSettings24" />
+            <ui:SymbolIcon HorizontalAlignment="Center" FontSize="56" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Symbol="KeyMultiple20" />
             <TextBlock Margin="0,12,0,6" HorizontalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{DynamicResource Env.EmptyTitle}" />
             <TextBlock HorizontalAlignment="Center" Style="{StaticResource HintText}" FontSize="13" TextAlignment="Center" Text="{DynamicResource Env.EmptyHint}" />
         </StackPanel>
@@ -37,15 +37,22 @@
 
             <Border Grid.Column="0" Style="{StaticResource CardBorder}">
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <RadioButton x:Name="TableMode" Margin="0,0,8,0" Checked="OnModeChanged" Content="{DynamicResource Env.Table}" GroupName="EnvMode" IsChecked="True" />
-                            <RadioButton x:Name="TextMode" Checked="OnModeChanged" Content="{DynamicResource Env.Text}" GroupName="EnvMode" />
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <ui:Button x:Name="AddButton" Margin="0,0,6,0" Click="OnAdd" Content="{DynamicResource Env.Add}" Icon="{ui:SymbolIcon Add24}" Style="{StaticResource SmallButton}" />
+                            <ui:Button x:Name="DeleteButton" Margin="0,0,8,0" Click="OnDelete" Content="{DynamicResource Common.Delete}" Icon="{ui:SymbolIcon Delete24}" Style="{StaticResource SmallButton}" />
                         </StackPanel>
-                        <ui:Button x:Name="AddButton" Margin="0,0,6,0" Click="OnAdd" Content="{DynamicResource Env.Add}" Icon="{ui:SymbolIcon Add24}" Style="{StaticResource SmallButton}" />
-                        <ui:Button x:Name="DeleteButton" Margin="0,0,8,0" Click="OnDelete" Content="{DynamicResource Common.Delete}" Icon="{ui:SymbolIcon Delete24}" Style="{StaticResource SmallButton}" />
-                        <ui:TextBox x:Name="FilterBox" Margin="0,0,12,0" Icon="{ui:SymbolIcon Filter24}" PlaceholderText="{DynamicResource Env.Filter}" TextChanged="OnFilterChanged" />
-                    </DockPanel>
+                        <ui:TextBox x:Name="FilterBox" Grid.Column="1" MinWidth="120" Margin="0,0,12,0" Icon="{ui:SymbolIcon Filter24}" PlaceholderText="{DynamicResource Env.Filter}" TextChanged="OnFilterChanged" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+                            <RadioButton x:Name="TableMode" MinWidth="0" Margin="0,0,12,0" Checked="OnModeChanged" Content="{DynamicResource Env.Table}" GroupName="EnvMode" IsChecked="True" />
+                            <RadioButton x:Name="TextMode" MinWidth="0" Checked="OnModeChanged" Content="{DynamicResource Env.Text}" GroupName="EnvMode" />
+                        </StackPanel>
+                    </Grid>
                     <TextBlock x:Name="TextHint" DockPanel.Dock="Bottom" Margin="0,6,0,0" Style="{StaticResource HintText}" Text="{DynamicResource Env.TextHint}" Visibility="Collapsed" />
                     <Grid>
                         <DataGrid

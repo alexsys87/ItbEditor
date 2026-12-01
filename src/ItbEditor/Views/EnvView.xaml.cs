@@ -214,9 +214,11 @@ public partial class EnvView : UserControl
 
     private void OnFilterChanged(object sender, TextChangedEventArgs e) => _view.Refresh();
 
+    private bool _switching;
+
     private void OnModeChanged(object sender, RoutedEventArgs e)
     {
-        if (TextEditor == null || _env == null && !IsLoaded) return;
+        if (TextEditor == null || _switching || _env == null && !IsLoaded) return;
         bool text = TextMode.IsChecked == true;
         if (text)
         {
@@ -234,9 +236,11 @@ public partial class EnvView : UserControl
             }
             catch (FormatException ex)
             {
-                // stay in the text until it reads
+                // stay in the text (as typed) until it reads
+                _switching = true;
                 TextMode.IsChecked = true;
-                _ = Dialogs.ErrorAsync(ex.Message);
+                _switching = false;
+                Dispatcher.BeginInvoke(async () => await Dialogs.ErrorAsync(ex.Message));
                 return;
             }
         }

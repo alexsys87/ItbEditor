@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Threading;
 using ItbEditor.Core.UBootEnv;
 using ItbEditor.Services;
 using Xunit;
@@ -11,6 +10,24 @@ public class EnvUiTests
 {
     [Fact]
     public void Opens_edits_and_saves_a_redundant_dump() => UiHost.Run(async () =>
+    {
+        var messages = new List<string>();
+        Dialogs.Answer = m =>
+        {
+            messages.Add(m);
+            return null;
+        };
+        try
+        {
+            await Run(messages);
+        }
+        finally
+        {
+            Dialogs.Answer = null;
+        }
+    });
+
+    private static async Task Run(List<string> messages)
     {
         Directory.CreateDirectory(UiHost.WorkDir);
         var vars = UBootEnvironment.ParseText("bootcmd=run distro_bootcmd\nbootargs=console=ttyS0,115200 root=/dev/mmcblk0p2 rw\nbootdelay=3\nbaudrate=115200\nethaddr=02:00:00:00:00:01\nmulti=line one\\\nline two\n");
@@ -55,10 +72,11 @@ public class EnvUiTests
         // a text that does not read keeps the text mode
         page.TextMode.IsChecked = true;
         page.TextEditor.Text += "broken line\n";
-        CloseDialogsSoon();
         page.TableMode.IsChecked = true;
-        await UiHost.Idle(600);
+        await UiHost.Idle(100);
         Assert.True(page.TextMode.IsChecked);
+        Assert.Contains("broken line", page.TextEditor.Text); // what was typed stays
+        Assert.Contains(messages, m => m.Contains("expected name=value"));
         page.TextEditor.Text = page.TextEditor.Text.Replace("broken line\n", "");
         page.TableMode.IsChecked = true;
 
@@ -77,8 +95,9 @@ public class EnvUiTests
         var before = File.ReadAllBytes(path);
         page.SizeBox.Text = "0x40";
         Assert.Contains("one new copy", page.LayoutNote.Text);
-        CloseDialogsSoon();
+        messages.Clear();
         Assert.False(await page.SaveAsync(false));
+        Assert.Contains(messages, m => m.Contains("bytes but the environment holds"));
         Assert.Equal(before, File.ReadAllBytes(path));
         page.SizeBox.Text = "0x4000";
 
@@ -86,20 +105,6 @@ public class EnvUiTests
         await UiHost.Idle(200);
         UiHost.Screenshot(w, "8-env-light");
         ThemeService.Apply("Dark");
-        await page.SaveAsync(false);
-    });
-
-    /// <summary>Message boxes run a nested loop (ShowDialog): close them from a timer started before.</summary>
-    private static void CloseDialogsSoon(int ms = 400)
-    {
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
-        t.Tick += (_, _) =>
-        {
-            var dialogs = Application.Current.Windows.OfType<Window>().Where(x => x != UiHost.Window).ToList();
-            if (dialogs.Count == 0) return; // not shown yet
-            t.Stop();
-            foreach (var d in dialogs) d.Close();
-        };
-        t.Start();
+        Assert.True(await page.SaveAsync(false));
     }
 }

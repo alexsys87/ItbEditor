@@ -116,7 +116,7 @@
                     </ListBoxItem>
                     <ListBoxItem Tag="Env">
                         <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Margin="0,0,10,0" FontSize="18" Symbol="WrenchSettings24" />
+                            <ui:SymbolIcon Margin="0,0,10,0" FontSize="18" Symbol="KeyMultiple20" />
                             <TextBlock VerticalAlignment="Center" Text="{DynamicResource Nav.Env}" />
                         </StackPanel>
                     </ListBoxItem>
