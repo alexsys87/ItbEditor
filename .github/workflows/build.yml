@@ -36,6 +36,20 @@ jobs:
       - name: Test core
         run: dotnet test tests/ItbEditor.Core.Tests -c Release -f net${{ matrix.dotnet }}.0 --logger "trx;LogFileName=tests.trx" --results-directory test-results
 
+      # The DTS editor in the running application; pictures of it are kept as an artifact.
+      - name: UI tests
+        env:
+          ITBEDITOR_UI_SCREENSHOTS: ${{ github.workspace }}/artifacts/ui-net${{ matrix.dotnet }}
+        run: dotnet test tests/ItbEditor.UiTests -c Release -f net${{ matrix.dotnet }}.0-windows --logger "trx;LogFileName=ui-tests.trx" --logger "console;verbosity=normal" --results-directory test-results
+
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ItbEditor-net${{ matrix.dotnet }}-ui-screenshots
+          path: artifacts/ui-net${{ matrix.dotnet }}
+          if-no-files-found: ignore
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v6

@@ -484,4 +484,22 @@
     <sys:String x:Key="Chk.Summary">{0}: {1} finding(s).</sys:String>
     <sys:String x:Key="Chk.NotDtb">The data is not a device tree blob.</sys:String>
     <sys:String x:Key="Chk.ImageOk">No problems found.</sys:String>
+    <sys:String x:Key="Dts.GoToDefinitionTip">Go to definition (F12, Ctrl+click); back: Alt+Left</sys:String>
+    <sys:String x:Key="Dts.FindReferencesTip">Find references of the label (Shift+F12)</sys:String>
+    <sys:String x:Key="Dts.CollapseAll">Collapse all nodes</sys:String>
+    <sys:String x:Key="Dts.ExpandAll">Expand all</sys:String>
+    <sys:String x:Key="Dts.ToggleComment">Comment / uncomment lines (Ctrl+/)</sys:String>
+    <sys:String x:Key="Dts.OutlineTip">Outline of the nodes (Ctrl+Shift+O)</sys:String>
+    <sys:String x:Key="Dts.Outline">Outline</sys:String>
+    <sys:String x:Key="Dts.OutlineFilter">Filter by name or label</sys:String>
+    <sys:String x:Key="Dts.LiveTip">Checked while typing; click for the list</sys:String>
+    <sys:String x:Key="Dts.LiveOk">no problems</sys:String>
+    <sys:String x:Key="Dts.NoLabelAtCaret">Put the caret on a label or a &amp;label reference.</sys:String>
+    <sys:String x:Key="Dts.Definition">definition</sys:String>
+    <sys:String x:Key="Dts.Reference">reference</sys:String>
+    <sys:String x:Key="Dts.ReferencesTitle">{0}: {1} reference(s)</sys:String>
+    <sys:String x:Key="Set.TabWidth">Tab width</sys:String>
+    <sys:String x:Key="Set.LiveCheck">Check the source while typing (errors and dtc warnings are underlined)</sys:String>
+    <sys:String x:Key="Set.AutoComplete">Show completions while typing (else Ctrl+Space)</sys:String>
+    <sys:String x:Key="Set.EditorKeys">Ctrl+Space completion · F12 / Ctrl+click go to definition · Alt+Left back · Shift+F12 references · Ctrl+/ comment · Ctrl+D duplicate · Alt+Up/Down move lines · Ctrl+Shift+K delete line · Ctrl+Shift+[ / ] fold · Ctrl+Shift+O outline · Ctrl+wheel zoom</sys:String>
 </ResourceDictionary>

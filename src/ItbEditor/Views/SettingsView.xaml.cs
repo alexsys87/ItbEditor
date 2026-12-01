@@ -34,6 +34,9 @@ public partial class SettingsView : UserControl
         LanguageCombo.SelectedItem = LanguageCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == S.Language)
                                      ?? LanguageCombo.Items[0];
         HighlightSwitch.IsChecked = S.SyntaxHighlighting;
+        LiveCheckSwitch.IsChecked = S.LiveCheck;
+        AutoCompleteSwitch.IsChecked = S.AutoCompletion;
+        TabWidthCombo.SelectedItem = TabWidthCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == S.TabWidth.ToString()) ?? TabWidthCombo.Items[2];
         FontSlider.Value = S.EditorFontSize;
         FontSizeText.Text = S.EditorFontSize.ToString("0");
         IncludePathsBox.Text = string.Join(Environment.NewLine, S.IncludePaths);
@@ -76,6 +79,16 @@ public partial class SettingsView : UserControl
     {
         if (_loading) return;
         S.SyntaxHighlighting = HighlightSwitch.IsChecked == true;
+        S.LiveCheck = LiveCheckSwitch.IsChecked == true;
+        S.AutoCompletion = AutoCompleteSwitch.IsChecked == true;
+        AppSettings.Save();
+        MainWindow.Instance?.DtsPage.ApplySettings();
+    }
+
+    private void OnTabWidthChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || TabWidthCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        S.TabWidth = int.Parse(tag);
         AppSettings.Save();
         MainWindow.Instance?.DtsPage.ApplySettings();
     }

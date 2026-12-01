@@ -29,8 +29,16 @@
                 <Border Style="{StaticResource ToolSeparator}" />
                 <ui:Button Click="OnShowFind" Icon="{ui:SymbolIcon Search24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FindTip}" />
                 <ui:Button Click="OnGoToLine" Icon="{ui:SymbolIcon TextNumberListLtr24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.GoToLineTip}" />
+                <ui:Button Click="OnGoToDefinition" Icon="{ui:SymbolIcon ArrowForward24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.GoToDefinitionTip}" />
+                <ui:Button Click="OnFindReferences" Icon="{ui:SymbolIcon TargetArrow24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FindReferencesTip}" />
+                <ui:Button Click="OnCollapseAll" Icon="{ui:SymbolIcon ArrowMinimizeVertical24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.CollapseAll}" />
+                <ui:Button Click="OnExpandAll" Icon="{ui:SymbolIcon ArrowMaximizeVertical24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.ExpandAll}" />
+                <ui:Button Click="OnToggleComment" Icon="{ui:SymbolIcon CommentMultiple24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.ToggleComment}" />
                 <ui:Button Click="OnFontSmaller" Icon="{ui:SymbolIcon ZoomOut24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FontSmaller}" />
                 <ui:Button Click="OnFontLarger" Icon="{ui:SymbolIcon ZoomIn24}" Style="{StaticResource ToolButton}" ToolTip="{DynamicResource Dts.FontLarger}" />
+                <ToggleButton x:Name="OutlineToggle" Margin="4,0,0,0" Padding="8,4" VerticalAlignment="Center" Click="OnOutlineToggled" ToolTip="{DynamicResource Dts.OutlineTip}">
+                    <ui:SymbolIcon Symbol="TextBulletListTree24" />
+                </ToggleButton>
                 <CheckBox x:Name="SymbolsCheck" Margin="10,0,0,0" VerticalAlignment="Center" Content="-@ __symbols__" Click="OnSymbolsToggled" ToolTip="{DynamicResource Dts.SymbolsTip}" />
             </WrapPanel>
         </Border>
@@ -61,7 +69,48 @@
             </WrapPanel>
         </Border>
 
-        <controls:CodeEditor x:Name="Code" Grid.Row="3" />
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="200" />
+                <ColumnDefinition x:Name="SplitterColumn" Width="6" />
+                <ColumnDefinition x:Name="OutlineColumn" Width="280" MinWidth="0" />
+            </Grid.ColumnDefinitions>
+            <controls:CodeEditor x:Name="Code" Grid.Column="0" />
+            <GridSplitter x:Name="OutlineSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" DragCompleted="OnOutlineResized" ResizeBehavior="PreviousAndNext" />
+            <Border x:Name="OutlinePanel" Grid.Column="2" Padding="6" Style="{StaticResource CardBorder}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="2,0,0,6">
+                        <ui:Button DockPanel.Dock="Right" Click="OnOutlineToggled" Icon="{ui:SymbolIcon Dismiss24}" Style="{StaticResource ToolButton}" />
+                        <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{DynamicResource Dts.Outline}" />
+                    </DockPanel>
+                    <ui:TextBox x:Name="OutlineFilter" DockPanel.Dock="Top" Margin="0,0,0,6" PlaceholderText="{DynamicResource Dts.OutlineFilter}" TextChanged="OnOutlineFilterChanged" KeyDown="OnOutlineFilterKeyDown" />
+                    <TreeView
+                        x:Name="OutlineTree"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        KeyDown="OnOutlineKeyDown"
+                        MouseLeftButtonUp="OnOutlineClicked"
+                        VirtualizingPanel.IsVirtualizing="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling">
+                        <TreeView.ItemContainerStyle>
+                            <Style BasedOn="{StaticResource {x:Type TreeViewItem}}" TargetType="TreeViewItem">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                                <Setter Property="Padding" Value="2,1" />
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                        <TreeView.ItemTemplate>
+                            <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                <StackPanel Orientation="Horizontal" ToolTip="{Binding ToolTip}">
+                                    <TextBlock Margin="0,0,4,0" FontFamily="{StaticResource CodeFont}" Foreground="{Binding LabelBrush}" Text="{Binding LabelText}" />
+                                    <TextBlock FontFamily="{StaticResource CodeFont}" Foreground="{Binding NameBrush}" Text="{Binding Name}" />
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </DockPanel>
+            </Border>
+        </Grid>
 
         <!-- Diagnostics -->
         <Border x:Name="DiagPanel" Grid.Row="4" Margin="0,6,0,0" Padding="8" Style="{StaticResource CardBorder}" Visibility="Collapsed">
@@ -70,7 +119,7 @@
                     <ui:Button DockPanel.Dock="Right" Click="OnCloseDiagnostics" Icon="{ui:SymbolIcon Dismiss24}" Style="{StaticResource ToolButton}" />
                     <TextBlock x:Name="DiagTitle" VerticalAlignment="Center" FontWeight="SemiBold" />
                 </DockPanel>
-                <ListBox x:Name="DiagList" MaxHeight="150" FontFamily="{StaticResource CodeFont}" MouseDoubleClick="OnDiagnosticActivated" />
+                <ListBox x:Name="DiagList" MaxHeight="150" FontFamily="{StaticResource CodeFont}" KeyDown="OnDiagnosticKeyDown" MouseDoubleClick="OnDiagnosticActivated" />
             </DockPanel>
         </Border>
 
@@ -81,7 +130,10 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="FileText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="CaretText" Grid.Column="1" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <TextBlock x:Name="LiveText" Margin="0,0,16,0" Cursor="Hand" Foreground="{DynamicResource TextFillColorSecondaryBrush}" MouseLeftButtonUp="OnLiveTextClicked" ToolTip="{DynamicResource Dts.LiveTip}" />
+                <TextBlock x:Name="CaretText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
         </Grid>
     </Grid>
 </UserControl>

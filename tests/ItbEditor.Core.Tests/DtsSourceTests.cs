@@ -128,7 +128,7 @@ public class DtsSourceTests
         Assert.Equal(-1, root.CloseBrace);
         Assert.Equal(text.Length, root.End);
         Assert.Equal("last", root.Children[0].Children.Last().Name);
-        Assert.Equal("node", m.NodeAt(At(text, "c = ")).Name);
+        Assert.Equal("node", m.NodeAt(At(text, "c = "))!.Name);
     }
 
     [Fact]
