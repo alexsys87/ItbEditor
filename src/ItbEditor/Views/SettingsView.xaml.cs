@@ -14,7 +14,13 @@ public partial class SettingsView : UserControl
         foreach (var (code, name) in Loc.Languages)
             LanguageCombo.Items.Add(new ComboBoxItem { Content = name, Tag = code });
         Load();
-        Loc.LanguageChanged += (_, _) => UpdateAbout();
+        Loc.LanguageChanged += (_, _) =>
+        {
+            UpdateAbout();
+            RefreshUpdates();
+        };
+        UpdateService.Instance.Changed += (_, _) => RefreshUpdates();
+        RefreshUpdates();
     }
 
     private static AppSettings S => AppSettings.Current;
@@ -35,6 +41,8 @@ public partial class SettingsView : UserControl
         HashesCheck.IsChecked = S.UpdateHashesOnSave;
         StripCheck.IsChecked = S.ExportStripGenerated;
         DataDirBox.Text = S.ExportDataDirectory;
+        AutoUpdateSwitch.IsChecked = S.CheckForUpdates;
+        PrereleaseSwitch.IsChecked = S.IncludePrereleaseUpdates;
         _loading = false;
         UpdateAbout();
     }
@@ -115,6 +123,71 @@ public partial class SettingsView : UserControl
     private void OnDataDirChanged(object sender, RoutedEventArgs e)
     {
         S.ExportDataDirectory = DataDirBox.Text.Trim();
+        AppSettings.Save();
+    }
+
+    // ------------------------------------------------------------------ updates
+
+    private static UpdateService Updates => UpdateService.Instance;
+
+    private void RefreshUpdates()
+    {
+        var u = Updates;
+        UpdateVersionText.Text = Loc.F("Upd.Current", UpdateService.CurrentVersion.ToString(3), u.AssetName);
+        UpdateStatusText.Text = u.StatusText;
+        UpdateStatusText.Visibility = string.IsNullOrEmpty(u.StatusText) ? Visibility.Collapsed : Visibility.Visible;
+        UpdateProgress.Visibility = u.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+        UpdateProgress.IsIndeterminate = u.Progress is null;
+        UpdateProgress.Value = u.Progress ?? 0;
+        UpdateCheckButton.IsEnabled = !u.IsBusy;
+        UpdateDownloadButton.Visibility = u.CanDownload ? Visibility.Visible : Visibility.Collapsed;
+        UpdateInstallButton.Visibility = u.HasDownload && u.IsInstaller ? Visibility.Visible : Visibility.Collapsed;
+        UpdateFolderButton.Visibility = u.HasDownload ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNotesButton.Visibility = u.HasRelease ? Visibility.Visible : Visibility.Collapsed;
+        UpdateCancelButton.Visibility = u.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnCheckUpdates(object sender, RoutedEventArgs e) => await Updates.CheckAsync();
+
+    private async void OnDownloadUpdate(object sender, RoutedEventArgs e) => await Updates.DownloadAsync();
+
+    private void OnCancelUpdate(object sender, RoutedEventArgs e) => Updates.Cancel();
+
+    private async void OnInstallUpdate(object sender, RoutedEventArgs e)
+    {
+        if (MainWindow.Instance is { } window)
+            await window.InstallUpdateAndExitAsync();
+    }
+
+    private async void OnShowUpdateInFolder(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Updates.ShowDownloadInFolder();
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex);
+        }
+    }
+
+    private async void OnReleaseNotes(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Updates.OpenReleasePage();
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex);
+        }
+    }
+
+    private void OnUpdateOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        S.CheckForUpdates = AutoUpdateSwitch.IsChecked == true;
+        S.IncludePrereleaseUpdates = PrereleaseSwitch.IsChecked == true;
         AppSettings.Save();
     }
 }

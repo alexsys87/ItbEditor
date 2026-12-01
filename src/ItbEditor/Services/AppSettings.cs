@@ -17,6 +17,9 @@ public sealed class AppSettings
     public bool ExportStripGenerated { get; set; } = true;
     public string ExportDataDirectory { get; set; } = "";
     public List<string> RecentFiles { get; set; } = [];
+    public bool CheckForUpdates { get; set; } = true;
+    public bool IncludePrereleaseUpdates { get; set; }
+    public DateTimeOffset? LastUpdateCheck { get; set; }
 
     private static string FilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ItbEditor", "settings.json");

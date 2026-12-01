@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Allows building the Windows-only (WPF) project on Linux/macOS agents. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Company>ITB Editor</Company>
+    <Product>ITB Editor</Product>
+    <Copyright>Copyright © ITB Editor contributors</Copyright>
+    <!-- Release builds override this with the number of the git tag (see .github/workflows/release.yml). -->
+    <Version>1.0.0</Version>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+</Project>
