@@ -1,0 +1,19 @@
+/dts-v1/;
+/plugin/;
+
+/* the overlay re-defines the base endpoint and gives it a phandle of its own */
+&uart0 {
+	port {
+		ov_ep: endpoint {
+			remote-endpoint = <&remote_ep>;
+		};
+	};
+};
+
+&{/soc} {
+	remote {
+		remote_ep: endpoint {
+			remote-endpoint = <&ov_ep>;
+		};
+	};
+};

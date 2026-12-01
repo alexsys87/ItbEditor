@@ -91,6 +91,8 @@
     <sys:String x:Key="Dlg.OpenKey">Открыть ключи или сертификаты</sys:String>
     <sys:String x:Key="Dlg.OpenUbootDtb">Открыть дерево устройств U-Boot (control DTB)</sys:String>
     <sys:String x:Key="Dlg.OpenUImage">Открыть legacy uImage</sys:String>
+    <sys:String x:Key="Dlg.OverlayBase">Выберите базовое дерево устройств</sys:String>
+    <sys:String x:Key="Dlg.OverlayFiles">Выберите overlay</sys:String>
     <sys:String x:Key="Dlg.PickPayload">Выберите файл данных</sys:String>
     <sys:String x:Key="Dlg.ReplaceData">Выберите новый файл данных</sys:String>
     <sys:String x:Key="Dlg.SaveDtb">Сохранить скомпилированное дерево</sys:String>
@@ -142,6 +144,7 @@
     <sys:String x:Key="Filter.Fit">FIT-образы (*.itb;*.ub;*.fit;*.img)|*.itb;*.ub;*.fit;*.img</sys:String>
     <sys:String x:Key="Filter.Its">Описания FIT-образов (*.its)|*.its</sys:String>
     <sys:String x:Key="Filter.Keys">Ключи и сертификаты (*.key;*.pem;*.crt;*.pub)|*.key;*.pem;*.crt;*.pub;*.der;*.cer</sys:String>
+    <sys:String x:Key="Filter.Overlay">Overlay (*.dtbo;*.dtso;*.dts)|*.dtbo;*.dtso;*.dts</sys:String>
     <sys:String x:Key="Filter.Text">Текстовые файлы (*.txt)|*.txt</sys:String>
     <sys:String x:Key="Filter.UImage">Legacy-образы U-Boot (*.ub;*.uimg;uImage*;*.img)|*.ub;*.uimg;uImage*;*.img</sys:String>
     <sys:String x:Key="Fit.AddConfig">Добавить конфигурацию</sys:String>
@@ -263,9 +266,38 @@
     <sys:String x:Key="Nav.Dts">Редактор DTS</sys:String>
     <sys:String x:Key="Nav.Fit">FIT-образ</sys:String>
     <sys:String x:Key="Nav.Hint">Перетащите файл в окно, чтобы открыть его.</sys:String>
+    <sys:String x:Key="Nav.Overlay">Наложение overlay</sys:String>
     <sys:String x:Key="Nav.Settings">Настройки</sys:String>
     <sys:String x:Key="Nav.Tree">Дерево устройств</sys:String>
     <sys:String x:Key="Nav.UImage">Legacy uImage</sys:String>
+    <sys:String x:Key="Ov.AddFiles">Добавить файлы…</sys:String>
+    <sys:String x:Key="Ov.AddImage">Добавить образ FIT</sys:String>
+    <sys:String x:Key="Ov.Applied">Наложено overlay: {0}</sys:String>
+    <sys:String x:Key="Ov.Apply">Наложить overlay</sys:String>
+    <sys:String x:Key="Ov.ApplyFailed">{0} не накладывается: {1}</sys:String>
+    <sys:String x:Key="Ov.Base">Базовое дерево устройств</sys:String>
+    <sys:String x:Key="Ov.BaseIsOverlay">{0} — это overlay, а не базовое дерево.</sys:String>
+    <sys:String x:Key="Ov.ConfigNoOverlays">В конфигурации {0} только одно дерево устройств, overlay нет.</sys:String>
+    <sys:String x:Key="Ov.DocumentIsFit">Открытый документ — FIT-образ; выберите один из его DTB-образов.</sys:String>
+    <sys:String x:Key="Ov.Failed">Overlay не наложен</sys:String>
+    <sys:String x:Key="Ov.FileIsFit">{0} — FIT-образ; откройте его и выберите один из DTB-образов.</sys:String>
+    <sys:String x:Key="Ov.FromFit">Из конфигурации FIT</sys:String>
+    <sys:String x:Key="Ov.FromFitHint">Если в свойстве fdt конфигурации перечислено несколько деревьев (fdt = "base", "overlay-1", ...), U-Boot при загрузке накладывает overlay на первое из них. Кнопка загружает именно этот набор из открытого FIT-образа.</sys:String>
+    <sys:String x:Key="Ov.Hint">Overlay — это файлы .dtbo (dtc -@ с /plugin/) или исходники .dtso. Если overlay ссылается на метки базы, у базы должен быть узел __symbols__: исходники DTS компилируются с -@ автоматически. Результат такой же, как у «fdt apply» в U-Boot и fdtoverlay; узлы, у которых в базе уже есть phandle, сохраняют его, как в текущей libfdt.</sys:String>
+    <sys:String x:Key="Ov.LoadConfig">Загрузить базу и overlay</sys:String>
+    <sys:String x:Key="Ov.NoBase">Выберите базовое дерево (DTB или DTS, текущий документ или DTB-образ открытого FIT).</sys:String>
+    <sys:String x:Key="Ov.NoImage">В открытом FIT-образе нет образа «{0}».</sys:String>
+    <sys:String x:Key="Ov.NoOverlays">Добавьте хотя бы один overlay.</sys:String>
+    <sys:String x:Key="Ov.NotDtb">{0} не содержит дерева устройств.</sys:String>
+    <sys:String x:Key="Ov.NotOverlay">{0} не является overlay (нет фрагментов с __overlay__; компилируйте его с /plugin/).</sys:String>
+    <sys:String x:Key="Ov.OpenTree">Открыть в редакторе дерева</sys:String>
+    <sys:String x:Key="Ov.Overlays">Overlay (накладываются в этом порядке)</sys:String>
+    <sys:String x:Key="Ov.Result">Результат</sys:String>
+    <sys:String x:Key="Ov.ResultText">Наложено overlay: {0} на {1}; добавлено узлов: {2}, добавлено или изменено свойств: {3}; {4} байт.</sys:String>
+    <sys:String x:Key="Ov.SaveDtb">Сохранить DTB…</sys:String>
+    <sys:String x:Key="Ov.ShowChanges">Изменения относительно базы</sys:String>
+    <sys:String x:Key="Ov.Title">Наложение overlay на дерево устройств</sys:String>
+    <sys:String x:Key="Ov.UseImage">Взять образ FIT</sys:String>
     <sys:String x:Key="Recent.Empty">Нет недавних файлов</sys:String>
     <sys:String x:Key="Set.About">О программе</sys:String>
     <sys:String x:Key="Set.AboutText" xml:space="preserve">ITB Editor {0} — редактор образов U-Boot FIT (.itb/.ub) и legacy uImage со встроенным компилятором и декомпилятором дерева устройств.&#10;Написан на чистом C# (.NET {1}, WPF, WPF-UI); внешние программы вроде dtc или mkimage не нужны.&#10;Поддерживается: FIT с внутренними и внешними данными, хэши crc32, crc16-ccitt, md5, sha1, sha256, sha384, sha512, сжатие gzip, lzma, lz4, zstd и bzip2, импорт/экспорт ITS, препроцессор DTS (#include, #define, #if), метки, phandle, оверлеи и __symbols__.</sys:String>

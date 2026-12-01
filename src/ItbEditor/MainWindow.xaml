@@ -102,6 +102,12 @@
                             <TextBlock VerticalAlignment="Center" Text="{DynamicResource Nav.Compare}" />
                         </StackPanel>
                     </ListBoxItem>
+                    <ListBoxItem Tag="Overlay">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Margin="0,0,10,0" FontSize="18" Symbol="Layer24" />
+                            <TextBlock VerticalAlignment="Center" Text="{DynamicResource Nav.Overlay}" />
+                        </StackPanel>
+                    </ListBoxItem>
                     <ListBoxItem Tag="UImage">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Margin="0,0,10,0" FontSize="18" Symbol="Archive24" />
@@ -126,6 +132,7 @@
                 <views:TreeEditorView x:Name="TreePage" Visibility="Collapsed" />
                 <views:DtsEditorView x:Name="DtsPage" Visibility="Collapsed" />
                 <views:CompareView x:Name="ComparePage" Visibility="Collapsed" />
+                <views:OverlayView x:Name="OverlayPage" Visibility="Collapsed" />
                 <views:UImageView x:Name="UImagePage" Visibility="Collapsed" />
                 <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />
             </Grid>
