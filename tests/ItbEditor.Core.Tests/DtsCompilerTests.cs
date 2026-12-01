@@ -129,6 +129,116 @@ public class DtsCompilerTests
         Assert.Equal(blob, FdtBlob.Write(again));
     }
 
+    /// <summary>Decompiles a blob the way the editor does and compiles the text again.</summary>
+    private static byte[] RoundTrip(byte[] blob, bool generateSymbols = false)
+    {
+        var text = DtsDecompiler.Decompile(blob, new DtsDecompileOptions { HeaderComments = ["round trip"] });
+        var tree = CompileOk(text.Replace("\n", "\r\n"), new DtsCompileOptions { GenerateSymbols = generateSymbols });
+        tree.BootCpuId = FdtBlob.Read(blob).BootCpuId;
+        return FdtBlob.Write(tree);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Overlay_round_trip_does_not_duplicate_fixups(bool symbols)
+    {
+        var blob = FdtBlob.Write(CompileOk("""
+            /dts-v1/;
+            /plugin/;
+            &uart0 {
+                status = "okay";
+                pinctrl-0 = <&pins>;
+                dma = <&dma 1>, <&pins>;
+                pins: pins { function = "uart"; };
+            };
+            &{/soc} { ext = <&missing 2>; };
+            """, new DtsCompileOptions { GenerateSymbols = symbols }));
+
+        Assert.Equal(blob, RoundTrip(blob));
+        Assert.Equal(blob, RoundTrip(blob, generateSymbols: symbols));
+        var local = FdtBlob.Read(RoundTrip(blob)).FindNode("/__local_fixups__/fragment@0/__overlay__")!;
+        Assert.Equal([0u], local.GetProperty("pinctrl-0")!.AsCells());
+        Assert.Equal([8u], local.GetProperty("dma")!.AsCells());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tree_with_labels_and_references_round_trips(bool symbols)
+    {
+        var blob = FdtBlob.Write(CompileOk("""
+            /dts-v1/;
+            /memreserve/ 0x80000000 0x100000;
+            / {
+                #address-cells = <2>;
+                #size-cells = <2>;
+                interrupt-parent = <&gic>;
+                cpus { #address-cells = <1>; #size-cells = <0>; cpu0: cpu@100 { reg = <0x100>; next-level-cache = <&l2>; }; l2: cache { }; };
+                gic: interrupt-controller@1000 { #interrupt-cells = <3>; interrupt-controller; reg = <0 0x1000 0 0x100>; };
+                pinctrl { uart_pins: uart { pins = "a", "b"; }; i2c_pins: i2c { }; };
+                serial@2000 { pinctrl-0 = <&uart_pins &i2c_pins>; clocks = <&gic 1 2>; path = &cpu0; };
+            };
+            """, new DtsCompileOptions { GenerateSymbols = symbols }));
+
+        Assert.Equal(blob, RoundTrip(blob));
+        Assert.Equal(blob, RoundTrip(blob, generateSymbols: symbols));
+    }
+
+    [Fact]
+    public void Tricky_strings_and_names_round_trip()
+    {
+        var blob = FdtBlob.Write(CompileOk("""
+            /dts-v1/;
+            / {
+                quotes = "say \"hi\"", "back\\slash", "it's", "/* not a comment */", "// nor this", "#define X 1";
+                punct = "a;b{c}d<e>f[g]h&i:j=k,l";
+                cells4 = "abc";
+                notstring = [61 62 63 00 01];
+                empty-string = "";
+                bytes = [00 ff 7f 80];
+                #weird,name+x? = <1>;
+                node@1,2 { node_name.with-chars { prop; }; };
+                1234 { };
+            };
+            """));
+
+        Assert.Equal(blob, RoundTrip(blob));
+
+        // the property editor formats and parses single values
+        foreach (var node in FdtBlob.Read(blob).Root.DescendantsAndSelf())
+            foreach (var p in node.Properties)
+            {
+                var text = DtsDecompiler.FormatValue(p);
+                Assert.Equal(p.Value, text.Length == 0 ? [] : DtsCompiler.ParsePropertyValue(text));
+            }
+    }
+
+    [Fact]
+    public void Symbols_with_names_that_are_not_labels_are_kept_but_not_used_as_labels()
+    {
+        var tree = CompileOk("/dts-v1/; / { n { }; __symbols__ { bad-label = \"/n\"; good = \"/n\"; }; };");
+        var blob = FdtBlob.Write(tree);
+        var text = DtsDecompiler.Decompile(blob);
+        Assert.Contains("good: n {", text);
+        Assert.DoesNotContain("bad-label: ", text);
+        Assert.Equal(blob, RoundTrip(blob));
+    }
+
+    [Fact]
+    public void Value_omitted_from_a_preview_is_a_compile_error_not_an_empty_value()
+    {
+        var blob = FdtBlob.Write(CompileOk("/dts-v1/; / { big = [" + string.Concat(Enumerable.Repeat("00 ", 100)) + "]; small = <1>; };"));
+        var text = DtsDecompiler.Decompile(blob, new DtsDecompileOptions { MaxInlineBytes = 64 });
+        Assert.Contains(DtsDecompiler.OmittedMarker, text);
+        var r = DtsCompiler.Compile(text, null);
+        Assert.False(r.Success);
+        Assert.Contains(Errors(r), m => m.Contains("left out"));
+
+        // without a limit everything is written
+        Assert.Equal(blob, RoundTrip(blob));
+    }
+
     [Fact]
     public void Blob_read_write_round_trip_is_byte_identical()
     {

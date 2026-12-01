@@ -390,8 +390,11 @@ public partial class DtsEditorView : UserControl
         }
         try
         {
-            var dtb = r.ToDtb();
             var comp = _embeddedNode.GetString("compression") ?? "none";
+            // DTS has no syntax for the header's boot_cpuid_phys: keep the value of the blob being replaced
+            // instead of the compiler's guess (kernel DTBs are built with "dtc -b 0")
+            if (TryGetBootCpuId(_embeddedNode) is { } bootCpu) r.Tree!.BootCpuId = bootCpu;
+            var dtb = r.ToDtb();
             var data = Compression.Compress(comp, dtb);
             _embeddedFit.SetData(_embeddedNode, data);
             _dirty = false;
@@ -404,6 +407,19 @@ public partial class DtsEditorView : UserControl
         {
             await Dialogs.ErrorAsync(ex);
             return false;
+        }
+    }
+
+    private static uint? TryGetBootCpuId(FdtNode image)
+    {
+        try
+        {
+            var payload = FitImage.GetPayload(image);
+            return FdtBlob.HasMagic(payload) ? BigEndian.ReadU32(payload, 28) : null;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+        {
+            return null;
         }
     }
 
