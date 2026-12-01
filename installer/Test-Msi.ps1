@@ -1,4 +1,5 @@
-# Checks MSI UI metadata and installed shortcut without opening the application.
+# Checks MSI UI metadata and installed shortcut without opening the application, and the command line
+# tool (on the system PATH) when the publish directory has itbeditor-cli.exe.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$MsiPath,
@@ -86,6 +87,12 @@ function Invoke-Msi([string[]]$Arguments) {
     $process = Start-Process msiexec.exe -ArgumentList $Arguments -Wait -PassThru
     if ($process.ExitCode -notin @(0, 3010)) { throw "msiexec failed with exit code $($process.ExitCode). See $logs." }
 }
+# Folders of the machine PATH as stored in the registry (what new processes get).
+function Get-MachinePath {
+    $value = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name Path).Path
+    return @($value -split ';' | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') })
+}
+$hasCli = Test-Path -LiteralPath (Join-Path $publish 'itbeditor-cli.exe') -PathType Leaf
 $shortcutPath = $null
 $desktopShortcutPath = $null
 try {
@@ -117,6 +124,21 @@ try {
         if (-not $assoc.Default -and $default -eq $assoc.ProgId) { throw ".$($assoc.Extension) must keep its default program; the MSI only adds 'Open with'." }
     }
     Write-Host "File associations verified: $(@($associations | ForEach-Object { '.' + $_.Extension }) -join ', ')."
+    if ($hasCli) {
+        $paths = @(Get-MachinePath)
+        if ($paths -notcontains $install.TrimEnd('\')) { throw "The installation folder is not on the system PATH: $($paths -join ';')" }
+        $cliExe = Join-Path $install 'itbeditor-cli.exe'
+        $cliVersion = & $cliExe --version
+        if ($LASTEXITCODE -ne 0 -or "$cliVersion" -notmatch '^itbeditor-cli \d+\.\d+\.\d+') { throw "itbeditor-cli --version failed: $cliVersion" }
+        $dtb = Join-Path $logs 'cli-test.dtb'
+        $dts = Join-Path $logs 'cli-test.dts'
+        Set-Content -LiteralPath $dts -Value "/dts-v1/;`n/ { model = `"msi`"; node@1 { reg = <1>; }; };" -Encoding ascii
+        & $cliExe compile $dts -o $dtb | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'itbeditor-cli could not compile a test source.' }
+        $info = & $cliExe info $dtb
+        if ($LASTEXITCODE -ne 0 -or "$info" -notmatch 'Model:\s+msi') { throw "itbeditor-cli info gave: $info" }
+        Write-Host "Command line tool verified: $cliVersion on the system PATH, compile and info work."
+    }
     foreach ($folder in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('Programs'))) {
         $candidate = Join-Path $folder "$productName/$productName.lnk"
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { $shortcutPath = $candidate; break }
@@ -165,4 +187,5 @@ foreach ($assoc in $associations) {
     $default = Get-RegistryDefault "HKLM:\SOFTWARE\Classes\.$($assoc.Extension)"
     if ($default -eq $assoc.ProgId) { throw ".$($assoc.Extension) still points to $($assoc.ProgId) after uninstall." }
 }
-Write-Host 'MSI uninstallation verified: application directory, shortcuts and file associations removed.'
+if ($hasCli -and (@(Get-MachinePath) -contains $install.TrimEnd('\'))) { throw 'The installation folder remains on the system PATH after uninstall.' }
+Write-Host 'MSI uninstallation verified: application directory, shortcuts, file associations and PATH entry removed.'

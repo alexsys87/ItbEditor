@@ -5,15 +5,19 @@ WPF на .NET 8 и .NET 10 (собираются оба варианта), ин�
 
 Вся работа с форматами написана на C# (сжатие — управляемые библиотеки SharpCompress и K4os.LZ4). Внешние программы (`dtc`, `mkimage`, `dumpimage`) и нативные библиотеки не нужны.
 
+То же ядро доступно из командной строки: **`itbeditor-cli`** для Windows и Linux (x64, arm64) — компиляция и декомпиляция DTS, сборка, распаковка, подпись и проверка FIT, наложение overlay, сравнение деревьев, сжатие (см. [Командная строка](#командная-строка-itbeditor-cli)). Это один исполняемый файл без зависимостей, его можно использовать в скриптах сборки и CI вместо `dtc`, `mkimage` и `fdtoverlay`.
+
 ## Установка
 
 Готовые сборки лежат на странице [Releases](https://github.com/alexsys87/ItbEditor/releases). Каждый релиз собирается в двух вариантах, под .NET 8 и под .NET 10:
 
 | Файл | Что это |
 |---|---|
-| `ItbEditor-netN-win-x64.msi` | установщик: ставит программу в `Program Files\ItbEditor-netN`, создаёт ярлыки в меню «Пуск» и на рабочем столе, связывает типы файлов (см. ниже); .NET отдельно ставить не нужно |
+| `ItbEditor-netN-win-x64.msi` | установщик: ставит программу и `itbeditor-cli.exe` в `Program Files\ItbEditor-netN`, добавляет эту папку в системный `PATH`, создаёт ярлыки в меню «Пуск» и на рабочем столе, связывает типы файлов (см. ниже); .NET отдельно ставить не нужно |
 | `ItbEditor-netN-win-x64-standalone.zip` | один `ItbEditor.exe`, работает без установленного .NET |
 | `ItbEditor-netN-win-x64.zip` | папка с программой; нужен установленный .NET N Desktop Runtime |
+| `itbeditor-cli-netN-win-x64.zip` | только командная строка: один `itbeditor-cli.exe`, без установленного .NET |
+| `itbeditor-cli-netN-linux-x64.tar.gz`, `itbeditor-cli-netN-linux-arm64.tar.gz` | командная строка для Linux: один исполняемый файл `itbeditor-cli`, без установленного .NET |
 | `SHA256SUMS.txt` | контрольные суммы всех файлов |
 
 Варианты .NET 8 и .NET 10 устанавливаются независимо и могут стоять рядом.
@@ -22,7 +26,7 @@ WPF на .NET 8 и .NET 10 (собираются оба варианта), ин�
 - `.itb`, `.ub`, `.fit`, `.dtb`, `.dtbo` открываются двойным щелчком (если для них не выбрана другая программа);
 - `.dts`, `.dtsi`, `.dtso`, `.its` получают пункт «Открыть с помощью → ITB Editor», а программа по умолчанию для них (обычно текстовый редактор) не меняется.
 
-При удалении программы все эти записи удаляются.
+При удалении программы все эти записи и папка в `PATH` удаляются.
 
 ## Обновление
 
@@ -31,6 +35,45 @@ WPF на .NET 8 и .NET 10 (собираются оба варианта), ин�
 - Одиночный exe или zip: архив скачивается в папку «Загрузки», файлы нужно заменить вручную.
 
 При запуске программа проверяет обновления не чаще раза в 20 часов (можно отключить); найденная версия показывается в строке состояния. Предварительные версии предлагаются, только если включён соответствующий переключатель.
+
+## Командная строка (itbeditor-cli)
+
+```
+itbeditor-cli <команда> [параметры] [аргументы]
+itbeditor-cli <команда> --help
+```
+
+| Команда | Что делает | Аналог |
+|---|---|---|
+| `compile` | DTS/DTSO/ITS → DTB/DTBO (препроцессор, `-I`, `-D`, `-@`, `-p`, `-O dts`) | `cpp` + `dtc -I dts -O dtb` |
+| `decompile` | DTB/DTBO/ITB → DTS с метками из `__symbols__` и ссылками `&label` | `dtc -I dtb -O dts` |
+| `info` | описание FIT, DTB/DTBO, legacy uImage или сжатого файла | `mkimage -l`, `fdtdump` |
+| `extract` | данные образов FIT / частей uImage (`-i`, `-x` — распаковать) или FIT целиком в `.its` + файлы данных (`--its`) | `dumpimage` |
+| `build` | FIT из `.its` (`-E`, `-B`, `-p`, `-t`), с подписью (`-k`, `-K`, `-r`, `-c`) | `mkimage -f` |
+| `sign` | подписать FIT; `--add` добавляет узлы подписи (`--padding pss`, `--images`) | `mkimage -F -k` |
+| `verify` | хэши, подписи и обязательные ключи DTB U-Boot (`required`, `required-mode`), для одной конфигурации (`-c`) или всех; CRC uImage | `fit_check_sign` |
+| `keygen` | пара ключей: RSA `.key` + `.crt` или ECDSA `.pem` | `openssl genpkey`, `req -x509` |
+| `add-key` | открытый ключ в `/signature` DTB U-Boot | `mkimage -K` |
+| `overlay` | наложить overlay на базовое дерево (`--libfdt-phandles` — поведение libfdt 1.7.0) | `fdtoverlay` |
+| `diff` | сравнить два дерева или FIT по узлам | `dtdiff` |
+| `compress`, `decompress` | gzip, lzma, lz4, zstd, bzip2 в вариантах, которые понимает U-Boot | `gzip`, `lzma`, `lz4 -B`… |
+
+Примеры:
+
+```
+itbeditor-cli compile board.dts -I include -o board.dtb
+itbeditor-cli build image.its -o image.itb -E -k keys -K u-boot.dtb -r
+itbeditor-cli verify image.itb -k u-boot.dtb -c conf-1 --require-signatures
+itbeditor-cli extract image.itb --its src/image.its
+itbeditor-cli overlay base.dtb uart.dtbo spi.dtbo -o merged.dtb
+itbeditor-cli decompile board.dtb | less
+```
+
+- Файл `-` — стандартный ввод или вывод; числа можно писать в десятичном виде или `0x…`.
+- Код возврата: 0 — успех, 1 — ошибка, проваленная проверка или найденные отличия (`verify`, `diff`), 2 — неверная командная строка.
+- Воспроизводимая сборка: время в FIT берётся из `-t` или переменной `SOURCE_DATE_EPOCH`, как в mkimage.
+- Ключи для `-k` — файлы или папки (из папки берутся все `.key`/`.pem` с закрытым ключом; ключ называется по имени файла и подписывает узлы с таким `key-name-hint`). Для `verify` подходят сертификаты, PEM-ключи и DTB U-Boot.
+- `sign`, как `mkimage -F`, не меняет `timestamp` образа (если не указан `-T`/`-t`): он входит во все подписи конфигураций, и новое значение сломало бы подписи, сделанные другими ключами. По той же причине `sign --add` отказывается добавлять узел подписи туда, где он сделает недействительной существующую подпись (U-Boot хэширует и список подузлов конфигурации и её образов), если её ключ не передан тоже.
 
 ## Сборка
 
@@ -53,6 +96,15 @@ dotnet test tests/ItbEditor.Core.Tests
 dotnet publish src/ItbEditor -f net10.0-windows -p:PublishProfile=win-x64-standalone
 ```
 
+Командная строка — один файл без зависимостей для любой платформы .NET (`-r win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64`…; `-f net8.0` для варианта .NET 8):
+
+```
+dotnet publish src/ItbEditor.Cli -f net10.0 -r linux-x64 -p:PublishProfile=standalone -o out
+tests/cli-smoke.sh out/itbeditor-cli
+```
+
+`tests/cli-smoke.sh` прогоняет все команды опубликованного файла и, если установлены `dtc`, `fdtoverlay`, `mkimage`, `dumpimage`, сверяет результаты с ними.
+
 Установщик MSI собирается из этого exe скриптом `installer/Build-Msi.ps1` (нужен [WiX Toolset](https://wixtoolset.org) 5: `dotnet tool install --global wix --version 5.0.2` и `wix extension add --global WixToolset.UI.wixext/5.0.2`):
 
 ```
@@ -61,7 +113,7 @@ dotnet publish src/ItbEditor -f net10.0-windows -p:PublishProfile=win-x64-standa
 
 ## Выпуск релиза
 
-Каждый push в `main` и каждый pull request собирает оба варианта, прогоняет тесты, собирает MSI и проверяет его установку и удаление (`.github/workflows/build.yml`). Результаты доступны как артефакты запуска.
+Каждый push в `main` и каждый pull request собирает оба варианта, прогоняет тесты на Windows и Linux, собирает MSI и проверяет его установку и удаление (вместе с `itbeditor-cli` в `PATH`), публикует `itbeditor-cli` для Windows и Linux и сверяет его с `dtc`, `fdtoverlay` и `mkimage` (`.github/workflows/build.yml`). Результаты доступны как артефакты запуска.
 
 Релиз публикуется тегом `v<major>.<minor>.<patch>`:
 
@@ -70,7 +122,7 @@ git tag v1.1.0
 git push origin v1.1.0
 ```
 
-Workflow `.github/workflows/release.yml` берёт версию программы из тега, собирает для .NET 8 и .NET 10 MSI, одиночный exe и zip, считает `SHA256SUMS.txt` и создаёт GitHub Release с автоматическим описанием изменений. Тег с суффиксом (`v1.1.0-beta.1`) создаёт предварительный релиз. Номер версии в `Directory.Build.props` используется для сборок вне релиза; перед выпуском его удобно поднять до номера тега.
+Workflow `.github/workflows/release.yml` берёт версию программы из тега, собирает для .NET 8 и .NET 10 MSI, одиночный exe и zip, `itbeditor-cli` для Windows и Linux, считает `SHA256SUMS.txt` и создаёт GitHub Release с автоматическим описанием изменений. Тег с суффиксом (`v1.1.0-beta.1`) создаёт предварительный релиз. Номер версии в `Directory.Build.props` используется для сборок вне релиза; перед выпуском его удобно поднять до номера тега.
 
 Файл можно передать программе аргументом командной строки или перетащить в окно.
 
@@ -139,6 +191,7 @@ Workflow `.github/workflows/release.yml` берёт версию програм�
 - сжатие: данные, сжатые программой, распаковываются исходным кодом распаковщиков U-Boot (`lib/lz4_wrapper.c`, `lib/lzma/LzmaTools.c`, собранным для проверки) и утилитами `xz`, `lz4`, `zstd`, `bzip2`, `gzip`; файлы этих утилит программа распаковывает (данные от 1 байта до 12 МБ);
 - сравнение деревьев сверено с независимым вычислением отличий на 11 643 парах DTB ядра Linux;
 - наложение overlay: на всех 541 составных DTB ядра Linux (база + 1–3 overlay из Makefile) результат совпадает с `fdtoverlay` 1.7.0 вместе с порядком узлов и свойств — в режиме libfdt 1.7.0; в обычном режиме отличаются только 88 случаев, где `fdtoverlay` 1.7.0 перезаписывает phandle узла базы и ломает ссылки на него (у программы во всех 541 результатах phandle уникальны, узлы базы сохраняют свои phandle, все ссылки overlay указывают на существующие узлы);
+- командная строка: опубликованный `itbeditor-cli` (в том числе урезанный trimming'ом одиночный файл) на всех 3881 `.dts` ядра Linux даёт DTB, побайтно совпадающие с `cpp` + dtc 1.7.0, а декомпилированный им текст dtc собирает обратно в то же дерево; на всех 541 составных DTB ядра `overlay --libfdt-phandles` даёт то же дерево, что `fdtoverlay` 1.7.0, с теми же заголовком и таблицей строк (имена добавляются в том же порядке, что в libfdt; отличаться могут только байты выравнивания, которые libfdt не очищает, когда значение становится короче); `build` даёт то же содержимое, что `mkimage -f` 2025.10 (у mkimage в конце FDT остаётся свободное место, а в таблице строк с `-E` — неиспользуемое имя `data`; образ `flat_dt` с `-E` программа выравнивает на 8 байт, как текущий U-Boot, mkimage 2025.10 — на 4); `extract` совпадает с `dumpimage`; DTB с ключами после `build -K -r` совпадает с `mkimage -K -r` байт в байт, кроме свободного места, которое mkimage оставляет в конце;
 - подписи: образы, подписанные mkimage 2025.10 (RSA PKCS#1 и PSS, ECDSA, внутри FDT и `-E`), проверяются ключами из файлов и из DTB, записанного `mkimage -K`; подписи RSA PKCS#1 v1.5, сделанные программой, побайтно совпадают с подписями mkimage для того же образа, а подписи PSS и ECDSA подтверждаются OpenSSL; узлы ключей в DTB U-Boot совпадают с записанными `mkimage -K -r`; ключи, созданные программой, принимает `mkimage -k`.
 
 ## Ограничения
@@ -148,12 +201,13 @@ Workflow `.github/workflows/release.yml` берёт версию програм�
 ## Структура
 ```
 src/ItbEditor.Core   — FDT, DTS-компилятор/декомпилятор, сравнение и наложение overlay, FIT, подписи, uImage, сжатие, обновление с GitHub (net8.0/net10.0; SharpCompress, K4os.LZ4 — MIT)
+src/ItbEditor.Cli    — командная строка itbeditor-cli (net8.0/net10.0; Windows, Linux, macOS)
 src/ItbEditor        — WPF-приложение (net8.0-windows/net10.0-windows, WPF-UI)
   Views/             — FIT-образ, дерево устройств, редактор DTS, uImage, настройки
   Popups/            — диалоги (добавление образа, ввод, HEX-просмотр, отчёт)
   Controls/          — редактор кода с подсветкой
   Resources/         — Strings.en.xaml, Strings.ru.xaml
-tests/               — тесты ItbEditor.Core (xUnit)
+tests/               — тесты ItbEditor.Core и командной строки (xUnit), cli-smoke.sh — проверка опубликованного itbeditor-cli
 installer/           — сборка и проверка MSI (WiX 5)
 .github/workflows/   — CI (build.yml) и выпуск релиза по тегу (release.yml)
 ```

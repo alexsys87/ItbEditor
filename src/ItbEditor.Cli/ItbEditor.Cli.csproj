@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>ItbEditor.Cli</RootNamespace>
+    <!-- The command is "itbeditor-cli" on every platform. -->
+    <AssemblyName>itbeditor-cli</AssemblyName>
+    <Description>Command line tool of ITB Editor: DTS compiler/decompiler, FIT build, extract, sign, verify, overlays.</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ItbEditor.Core\ItbEditor.Core.csproj" />
+  </ItemGroup>
+
+</Project>

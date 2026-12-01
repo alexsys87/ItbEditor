@@ -282,7 +282,8 @@ public partial class SignatureWindow
                 BlockAlign = o.BlockAlign,
                 ExternalPosition = o.ExternalPosition,
                 UpdateHashes = AppSettings.Current.UpdateHashesOnSave,
-                UpdateTimestamp = AppSettings.Current.UpdateTimestampOnSave,
+                // a new timestamp would break configuration signatures made with keys that are not loaded
+                UpdateTimestamp = AppSettings.Current.UpdateTimestampOnSave && FitSignatures.SignaturesKept(fit, signing).Count == 0,
             };
             var blob = await Task.Run(() => FitSignatures.SignAndSave(fit, save, signing));
             await File.WriteAllBytesAsync(path, blob);

@@ -342,24 +342,38 @@ public static class FdtOverlay
         {
             var overlay = Subnode(fragment, "__overlay__");
             if (overlay == null) continue;
-            ApplyNode(RequireTarget(fdt, fragment, out _), overlay);
+            ApplyNode(fdt, RequireTarget(fdt, fragment, out _), overlay);
         }
     }
 
     /// <summary>overlay_apply_node(): fdt_setprop for every property, fdt_add_subnode for every child.</summary>
-    private static void ApplyNode(FdtNode target, FdtNode node)
+    private static void ApplyNode(FdtTree fdt, FdtNode target, FdtNode node)
     {
         foreach (var prop in node.Properties)
         {
             var existing = target.GetProperty(prop.Name);
             if (existing != null) existing.Value = (byte[])prop.Value.Clone();
-            else target.Properties.Insert(0, new FdtProperty(prop.Name, (byte[])prop.Value.Clone()));
+            else AddProperty(fdt, target, prop.Name, (byte[])prop.Value.Clone());
         }
         foreach (var sub in node.Children)
         {
             var child = Subnode(target, sub.Name) ?? target.AddChild(new FdtNode(sub.Name), 0);
-            ApplyNode(child, sub);
+            ApplyNode(fdt, child, sub);
         }
+    }
+
+    /// <summary>
+    /// fdt_setprop() of a new property: libfdt puts it first in the node and appends its name to the strings
+    /// block unless the block already holds it (also as the end of a longer name). Doing the same with the
+    /// strings of a blob that was read keeps the written result byte-identical to libfdt's.
+    /// </summary>
+    private static void AddProperty(FdtTree fdt, FdtNode node, string name, byte[] value)
+    {
+        node.Properties.Insert(0, new FdtProperty(name, value));
+        if (fdt.SourceStrings is not { } strings) return;
+        var needle = BigEndian.CString(name);
+        if (strings.AsSpan().IndexOf(needle) >= 0) return;
+        fdt.SourceStrings = [.. strings, .. needle];
     }
 
     /// <summary>overlay_symbol_update(): labels of the overlay become labels of the base, pointing to the merged nodes.</summary>
@@ -394,7 +408,7 @@ public static class FdtOverlay
             var bytes = BigEndian.CString(value);
             var existing = rootSym.GetProperty(prop.Name);
             if (existing != null) existing.Value = bytes;
-            else rootSym.Properties.Insert(0, new FdtProperty(prop.Name, bytes));
+            else AddProperty(fdt, rootSym, prop.Name, bytes);
         }
     }
 }

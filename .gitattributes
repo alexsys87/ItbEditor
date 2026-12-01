@@ -1,2 +1,4 @@
 # test data must reach the tests byte for byte (no line-ending conversion)
 tests/**/Data/** binary
+# shell scripts run on Linux and in Git Bash on Windows
+*.sh text eol=lf

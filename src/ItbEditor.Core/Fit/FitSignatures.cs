@@ -872,6 +872,17 @@ public static class FitSignatures
         return final;
     }
 
+    /// <summary>
+    /// Signed configuration signatures that signing with <paramref name="keys"/> leaves as they are. They cover
+    /// the root properties, so a new FIT timestamp would break them: keep it while this list is not empty
+    /// (mkimage -F does not touch the timestamp either, unless -t asks for it).
+    /// </summary>
+    public static List<(FdtNode Owner, FdtNode Signature)> SignaturesKept(FitImage fit, IReadOnlyList<FitSigningKey> keys) =>
+        AllSignatures(fit)
+            .Where(x => x.Owner.Parent?.Name == "configurations" && x.Signature.GetProperty("value") is { Length: > 0 })
+            .Where(x => keys.All(k => k.Name != x.Signature.GetString("key-name-hint")))
+            .ToList();
+
     /// <summary>Writes the properties mkimage writes (fit_image_write_sig), in its order.</summary>
     private static void WriteSignatureProperties(FdtNode sig, byte[] value, uint timestamp, FitSignOptions o, List<string>? nodes, uint stringsSize)
     {
