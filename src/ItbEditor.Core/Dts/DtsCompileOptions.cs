@@ -33,7 +33,11 @@ public sealed class DtsCompileOptions
     /// <summary>Optional virtual file system hook (path → bytes). Falls back to disk when null or returning null.</summary>
     public Func<string, byte[]?>? BinaryFileProvider { get; set; }
 
-    internal string? ResolveFile(string name, string? currentFile, bool angle)
+    /// <summary>
+    /// Finds an #include / /include/ file the way the compiler does: the including file's folder first for
+    /// "file", the include paths, then the base directory. Returns null if it does not exist.
+    /// </summary>
+    public string? ResolveFile(string name, string? currentFile, bool angle)
     {
         var candidates = new List<string>();
         if (Path.IsPathRooted(name))
