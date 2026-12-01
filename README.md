@@ -14,6 +14,12 @@ dotnet build ItbEditor.sln -c Release
 dotnet run --project src/ItbEditor
 ```
 
+Тесты библиотеки `ItbEditor.Core` (работают и на Linux/macOS):
+
+```
+dotnet test tests/ItbEditor.Core.Tests
+```
+
 Самодостаточный exe-файл:
 
 ```

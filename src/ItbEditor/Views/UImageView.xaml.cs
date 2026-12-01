@@ -175,14 +175,24 @@ public partial class UImageView : UserControl
         if (path != null) LoadFile(path);
     }
 
-    private async void Save(bool saveAs)
+    /// <summary>Asks to save unsaved changes. Returns false if the user cancelled.</summary>
+    public async Task<bool> ConfirmDiscardAsync()
     {
-        if (_image == null) return;
+        if (!_dirty || _image == null) return true;
+        var answer = await Dialogs.AskSaveChangesAsync(_path != null ? Path.GetFileName(_path) : "uImage");
+        if (answer == null) return false;
+        if (answer == false) return true;
+        return await SaveAsync(false);
+    }
+
+    private async Task<bool> SaveAsync(bool saveAs)
+    {
+        if (_image == null) return false;
         var path = _path;
         if (saveAs || path == null)
         {
             path = Dialogs.SaveFile("Dlg.SaveUImage", _path ?? "uImage", Dialogs.UImageFilter, Dialogs.AllFilter);
-            if (path == null) return;
+            if (path == null) return false;
         }
         try
         {
@@ -194,16 +204,18 @@ public partial class UImageView : UserControl
             _dirty = false;
             LoadFields();
             MainWindow.Instance?.SetStatus(Loc.F("Status.Saved", path, bytes.Length.ToString("N0")));
+            return true;
         }
         catch (Exception ex)
         {
             await Dialogs.ErrorAsync(ex);
+            return false;
         }
     }
 
-    private void OnSave(object sender, RoutedEventArgs e) => Save(false);
+    private async void OnSave(object sender, RoutedEventArgs e) => await SaveAsync(false);
 
-    private void OnSaveAs(object sender, RoutedEventArgs e) => Save(true);
+    private async void OnSaveAs(object sender, RoutedEventArgs e) => await SaveAsync(true);
 
     private async void OnExtractPayload(object sender, RoutedEventArgs e)
     {
@@ -285,7 +297,17 @@ public partial class UImageView : UserControl
         }
         var files = Dialogs.OpenFiles("Dlg.PickPayload", Dialogs.AllFilter);
         if (files == null) return;
-        foreach (var f in files) _parts.Add(File.ReadAllBytes(f));
+        try
+        {
+            // read everything first so a failing file does not leave a half-applied change
+            var data = files.Select(File.ReadAllBytes).ToList();
+            _parts.AddRange(data);
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex);
+            return;
+        }
         RefreshParts();
         MarkDirty();
     }

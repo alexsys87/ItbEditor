@@ -113,6 +113,7 @@ public partial class MainWindow
 
             if (LegacyUImage.IsLegacy(head))
             {
+                if (!await UImagePage.ConfirmDiscardAsync()) return;
                 UImagePage.LoadFile(path);
                 Navigate("UImage");
                 return;
@@ -220,7 +221,17 @@ public partial class MainWindow
     {
         var its = Dialogs.OpenFile("Dlg.OpenIts", Dialogs.ItsFilter, Dialogs.DtsFilter, Dialogs.AllFilter);
         if (its == null) return;
-        await BuildItsAsync(File.ReadAllText(its), its);
+        string text;
+        try
+        {
+            text = File.ReadAllText(its);
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(Loc.F("Msg.OpenFailed", Path.GetFileName(its), ex.Message));
+            return;
+        }
+        await BuildItsAsync(text, its);
     }
 
     /// <summary>Compiles ITS source into an ITB file and opens the result.</summary>
@@ -234,7 +245,7 @@ public partial class MainWindow
             var result = FitBuilder.Build(itsText, itsPath, opts, DtsEditorView.CreateCompileOptions(itsPath));
             if (!result.Success)
             {
-                DtsPage.ShowBuildErrors(itsPath, itsText, result.Diagnostics);
+                await DtsPage.ShowBuildErrorsAsync(itsPath, itsText, result.Diagnostics);
                 Navigate("Dts");
                 await Dialogs.ErrorAsync(Loc.T("Msg.ItsBuildFailed"));
                 return;
@@ -294,10 +305,11 @@ public partial class MainWindow
         try
         {
             int n = 0;
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var img in doc.Fit!.Images)
             {
                 if (!FitImage.HasData(img)) continue;
-                File.WriteAllBytes(Path.Combine(folder, ItsExporter.SuggestFileName(img)), FitImage.GetData(img));
+                File.WriteAllBytes(Path.Combine(folder, ItsExporter.SuggestUniqueFileName(img, usedNames)), FitImage.GetData(img));
                 n++;
             }
             SetStatus(Loc.F("Status.ExtractedAll", n, folder));
@@ -370,6 +382,7 @@ public partial class MainWindow
         e.Cancel = true;
         if (!await ConfirmDiscardAsync()) return;
         if (!await DtsPage.ConfirmDiscardAsync()) return;
+        if (!await UImagePage.ConfirmDiscardAsync()) return;
         _closeConfirmed = true;
         await Dispatcher.InvokeAsync(Close);
     }

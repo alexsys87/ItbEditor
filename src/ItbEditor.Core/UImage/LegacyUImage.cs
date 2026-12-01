@@ -85,11 +85,14 @@ public sealed class LegacyUImage
             sizes.Add(s);
         }
         var parts = new List<byte[]>();
+        long pos = p;
         foreach (var s in sizes)
         {
-            int len = (int)Math.Min(s, (uint)Math.Max(0, Data.Length - p));
-            parts.Add(Data.AsSpan(p, len).ToArray());
-            p += BigEndian.Align((int)s, 4);
+            // truncated or corrupt images: keep whatever is available instead of throwing
+            int start = (int)Math.Min(pos, Data.Length);
+            int len = (int)Math.Min(s, (uint)(Data.Length - start));
+            parts.Add(Data.AsSpan(start, len).ToArray());
+            pos += BigEndian.Align((long)s, 4);
         }
         return parts;
     }
