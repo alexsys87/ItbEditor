@@ -155,6 +155,7 @@
                                 <WrapPanel>
                                     <ui:Button Click="OnVerifyHashes" Content="{DynamicResource Fit.VerifyHashes}" Icon="{ui:SymbolIcon ShieldCheckmark24}" Style="{StaticResource SmallButton}" />
                                     <ui:Button Click="OnUpdateAllHashes" Content="{DynamicResource Fit.UpdateHashes}" Icon="{ui:SymbolIcon ArrowSync24}" Style="{StaticResource SmallButton}" />
+                                    <ui:Button Click="OnSignatures" Content="{DynamicResource Fit.SignaturesButton}" Icon="{ui:SymbolIcon Signature24}" Style="{StaticResource SmallButton}" />
                                     <ui:Button x:Name="RemoveSignaturesButton" Click="OnRemoveSignatures" Content="{DynamicResource Fit.RemoveSignatures}" Icon="{ui:SymbolIcon ShieldDismiss24}" Style="{StaticResource SmallButton}" />
                                 </WrapPanel>
                                 <ui:InfoBar x:Name="BrokenRefsBar" Margin="0,6,0,0" IsClosable="False" IsOpen="False" Severity="Warning" Title="{DynamicResource Fit.BrokenRefs}" />
