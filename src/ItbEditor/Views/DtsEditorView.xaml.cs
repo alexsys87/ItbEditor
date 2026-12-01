@@ -51,7 +51,8 @@ public sealed class OutlineItem : INotifyPropertyChanged
     private bool _expanded;
     private bool _selected;
 
-    public required DtsSourceNode Node { get; init; }
+    /// <summary>The node in the latest parse (replaced in place when only offsets moved).</summary>
+    public required DtsSourceNode Node { get; set; }
     public required string Name { get; init; }
     public string LabelText { get; init; } = "";
     public string? ToolTip { get; init; }
@@ -370,8 +371,16 @@ public partial class DtsEditorView : UserControl
         var keys = new Dictionary<string, int>();
         foreach (var top in model.TopNodes)
             if (Build(top, null, 0) is { } item) items.Add(item);
-        _outline = items;
-        OutlineTree.ItemsSource = items;
+        if (OutlineTree.ItemsSource == _outline && SameShape(_outline, items))
+        {
+            // typing inside a node: keep the tree (and what is open or selected), take the new offsets
+            UpdateNodes(_outline, items);
+        }
+        else
+        {
+            _outline = items;
+            OutlineTree.ItemsSource = items;
+        }
         SyncOutlineToCaret();
 
         OutlineItem? Build(DtsSourceNode node, OutlineItem? parent, int depth)
@@ -399,6 +408,29 @@ public partial class DtsEditorView : UserControl
             if (!matches && item.Children.Count == 0) return null;
             item.IsExpanded = filter.Length > 0 || (_expandedKeys.Contains(key) ? true : depth < 1 || _expandedKeys.Count == 0 && depth < 2);
             return item;
+        }
+    }
+
+    private static bool SameShape(List<OutlineItem> a, List<OutlineItem> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            OutlineItem x = a[i], y = b[i];
+            if (x.Key != y.Key || x.Name != y.Name || x.LabelText != y.LabelText || x.ToolTip != y.ToolTip
+                || !ReferenceEquals(x.LabelBrush, y.LabelBrush) || !ReferenceEquals(x.NameBrush, y.NameBrush)
+                || !SameShape(x.Children, y.Children))
+                return false;
+        }
+        return true;
+    }
+
+    private static void UpdateNodes(List<OutlineItem> current, List<OutlineItem> parsed)
+    {
+        for (int i = 0; i < current.Count; i++)
+        {
+            current[i].Node = parsed[i].Node;
+            UpdateNodes(current[i].Children, parsed[i].Children);
         }
     }
 

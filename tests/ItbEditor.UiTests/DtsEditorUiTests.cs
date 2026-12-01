@@ -313,16 +313,41 @@ public class DtsEditorUiTests
     public void A_large_source_stays_fast_while_typing() => UiHost.Run(async () =>
     {
         WriteFiles();
-        var sb = new System.Text.StringBuilder("/dts-v1/;\n\n/ {\n\t#address-cells = <1>;\n\t#size-cells = <1>;\n\n\tsoc {\n\t\tcompatible = \"simple-bus\";\n\t\t#address-cells = <1>;\n\t\t#size-cells = <1>;\n\t\tranges;\n");
-        for (int i = 0; i < 2000; i++)
-            sb.Append($"\n\t\tdev{i}: device@{0x10000 + i * 0x100:x} {{\n\t\t\tcompatible = \"vendor,device\";\n\t\t\treg = <0x{0x10000 + i * 0x100:x} 0x100>;\n\t\t\tclocks = <&dev{Math.Max(0, i - 1)} 0>;\n\t\t\t/* device {i} */\n\t\t\tstatus = \"okay\";\n\t\t}};\n");
-        sb.Append("\t};\n};\n");
+        string Source(int count)
+        {
+            var sb = new System.Text.StringBuilder("/dts-v1/;\n\n/ {\n\t#address-cells = <1>;\n\t#size-cells = <1>;\n\n\tsoc {\n\t\tcompatible = \"simple-bus\";\n\t\t#address-cells = <1>;\n\t\t#size-cells = <1>;\n\t\tranges;\n");
+            for (int i = 0; i < count; i++)
+                sb.Append($"\n\t\tdev{i}: device@{0x10000 + i * 0x100:x} {{\n\t\t\tcompatible = \"vendor,device\";\n\t\t\treg = <0x{0x10000 + i * 0x100:x} 0x100>;\n\t\t\tclocks = <&dev{Math.Max(0, i - 1)} 0>;\n\t\t\t/* device {i} */\n\t\t\tstatus = \"okay\";\n\t\t}};\n");
+            sb.Append("\t};\n};\n");
+            return sb.ToString();
+        }
         var big = Path.Combine(UiHost.WorkDir, "big.dts");
-        File.WriteAllText(big, sb.ToString());
+        File.WriteAllText(big, Source(2000));
+        var small = Path.Combine(UiHost.WorkDir, "small.dts");
+        File.WriteAllText(small, Source(4));
 
         var page = UiHost.Window.DtsPage;
         page.MarkClean();
         UiHost.Window.Navigate("Dts");
+
+        // the same typing in a small file: what the machine itself costs per key
+        async Task<TimeSpan> TypeInTheMiddle(CodeEditor editor)
+        {
+            editor.GoToOffset(editor.Text.IndexOf("status = \"okay\";", editor.Text.Length / 2, StringComparison.Ordinal));
+            var t = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var c in "label = \"typed\";\r")
+            {
+                editor.TextEditor.TextArea.PerformTextInput(c.ToString());
+                await UiHost.Idle(0);
+            }
+            editor.CompletionWindow?.Close();
+            return t.Elapsed;
+        }
+        Assert.True(await page.OpenFileAsync(small));
+        await UiHost.Idle(500);
+        var baseline = await TypeInTheMiddle(page.Code);
+        page.MarkClean();
+
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Assert.True(await page.OpenFileAsync(big));
         Assert.True(await UiHost.Until(() => page.Code.FoldingCount > 2000, 20000));
@@ -331,16 +356,7 @@ public class DtsEditorUiTests
         Assert.True(code.LineCount > 16000);
 
         // typing in the middle: every key, with the editor (completion lists included) running in between
-        int at = code.Text.IndexOf("status = \"okay\";", code.Text.Length / 2, StringComparison.Ordinal);
-        code.GoToOffset(at);
-        sw.Restart();
-        foreach (var c in "label = \"typed\";\r")
-        {
-            code.TextEditor.TextArea.PerformTextInput(c.ToString());
-            await UiHost.Idle(0);
-        }
-        code.CompletionWindow?.Close();
-        var typing = sw.Elapsed;
+        var typing = await TypeInTheMiddle(code);
         Assert.Contains("\t\t\tlabel = \"typed\";\n\t\t\tstatus = \"okay\";", code.Text.Replace("\r\n", "\n"));
         Assert.True(typing < TimeSpan.FromSeconds(3), $"typing 17 characters took {typing.TotalMilliseconds:F0} ms");
 
@@ -356,10 +372,22 @@ public class DtsEditorUiTests
         Assert.True(code.CompletionTexts.Count >= 2000, $"{code.CompletionTexts.Count} items: {string.Join(", ", code.CompletionTexts.Take(5))}");
         code.CompletionWindow!.Close();
         Assert.True(completion < TimeSpan.FromSeconds(3), $"completion took {completion.TotalMilliseconds:F0} ms");
-        Console.WriteLine($"big file: open {openTime.TotalMilliseconds:F0} ms, typing {typing.TotalMilliseconds:F0} ms, completion {completion.TotalMilliseconds:F0} ms");
+        // a block comment opened in the middle colors the lines below; closing it again restores them
+        int line = code.TextEditor.Document.GetLineByOffset(code.CaretOffset).LineNumber;
+        Assert.False(code.LineStartsInComment(line + 3));
+        code.TextEditor.Document.Insert(code.TextEditor.Document.GetLineByNumber(line).Offset, "/*");
+        await UiHost.Idle(0);
+        Assert.True(code.LineStartsInComment(line + 3));
+        Assert.True(code.LineStartsInComment(line + 1));
+        code.TextEditor.Document.Remove(code.TextEditor.Document.GetLineByNumber(line).Offset, 2);
+        await UiHost.Idle(0);
+        Assert.False(code.LineStartsInComment(line + 3));
+        Assert.False(code.LineStartsInComment(code.LineCount));
+
+        Console.WriteLine($"big file: open {openTime.TotalMilliseconds:F0} ms, typing {typing.TotalMilliseconds:F0} ms (small file {baseline.TotalMilliseconds:F0} ms), completion {completion.TotalMilliseconds:F0} ms");
         var times = Environment.GetEnvironmentVariable("ITBEDITOR_UI_SCREENSHOTS");
         if (!string.IsNullOrEmpty(times))
-            File.WriteAllText(Path.Combine(times, "timings.txt"), $"open {openTime.TotalMilliseconds:F0} ms; typing 17 chars {typing.TotalMilliseconds:F0} ms; completion {completion.TotalMilliseconds:F0} ms\n");
+            File.WriteAllText(Path.Combine(times, "timings.txt"), $"open {openTime.TotalMilliseconds:F0} ms; typing 17 chars {typing.TotalMilliseconds:F0} ms (the same in a 45-line file {baseline.TotalMilliseconds:F0} ms); completion {completion.TotalMilliseconds:F0} ms\n");
         page.MarkClean();
     });
 

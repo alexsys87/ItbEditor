@@ -111,10 +111,12 @@ public sealed class CodeEditor : Border
             _ = RefreshModelAsync();
         };
 
-        _editor.Document.Changed += (_, _) =>
+        _editor.Document.Changed += (_, e) =>
         {
             _version++;
-            _colorizer.Invalidate();
+            // a comment opened or closed: the lines below change color too
+            if (_colorizer.Invalidate(_editor.Document, e) && _highlighting)
+                _editor.TextArea.TextView.Redraw(DispatcherPriority.Render);
             _parseTimer.Stop();
             _parseTimer.Start();
             TextChanged?.Invoke(this, EventArgs.Empty);
@@ -1022,6 +1024,7 @@ public sealed class CodeEditor : Border
     internal CompletionWindow? CompletionWindow => _completion;
     internal IReadOnlyList<string> CompletionTexts => _completion?.CompletionList.CompletionData.Select(d => d.Text).ToList() ?? [];
     internal int MarkerCount => _markers.Count;
+    internal bool LineStartsInComment(int line) => _colorizer.StartsInComment(_editor.Document, line);
     internal (int A, int B)? HighlightedBrackets => _brackets.Pair;
     internal int OccurrenceCount => _occurrences.Spans.Count;
 }
@@ -1231,20 +1234,26 @@ public static class DtsHighlighter
     {
         var states = new List<bool> { false };
         bool inComment = false;
+        foreach (var line in text.Split('\n'))
+        {
+            inComment = CommentStateAfter(line, inComment);
+            states.Add(inComment);
+        }
+        states.RemoveAt(states.Count - 1);
+        return states;
+    }
+
+    /// <summary>Whether a line that starts inside a block comment (or not) ends inside one.</summary>
+    public static bool CommentStateAfter(string line, bool inComment)
+    {
         bool inString = false;
         char quote = '\0';
-        for (int i = 0; i < text.Length; i++)
+        for (int i = 0; i < line.Length; i++)
         {
-            char c = text[i];
-            if (c == '\n')
-            {
-                inString = false;
-                states.Add(inComment);
-                continue;
-            }
+            char c = line[i];
             if (inComment)
             {
-                if (c == '*' && i + 1 < text.Length && text[i + 1] == '/')
+                if (c == '*' && i + 1 < line.Length && line[i + 1] == '/')
                 {
                     inComment = false;
                     i++;
@@ -1262,20 +1271,20 @@ public static class DtsHighlighter
                 inString = true;
                 quote = c;
             }
-            else if (c == '/' && i + 1 < text.Length)
+            else if (c == '/' && i + 1 < line.Length)
             {
-                if (text[i + 1] == '*')
+                if (line[i + 1] == '*')
                 {
                     inComment = true;
                     i++;
                 }
-                else if (text[i + 1] == '/')
+                else if (line[i + 1] == '/')
                 {
-                    while (i + 1 < text.Length && text[i + 1] != '\n') i++;
+                    return false; // a line comment: the rest of the line
                 }
             }
         }
-        return states;
+        return inComment;
     }
 }
 
@@ -1283,9 +1292,50 @@ public static class DtsHighlighter
 internal sealed class DtsColorizer(CodeEditor owner) : DocumentColorizingTransformer
 {
     private readonly Dictionary<DtsTokenKind, Brush> _brushes = [];
-    private List<bool>? _commentStates;
 
-    public void Invalidate() => _commentStates = null;
+    // whether each line starts inside a block comment: known for the first _valid lines, worked out
+    // further only as far as a drawn line needs (typing costs the lines from the edit to the screen)
+    private readonly List<bool> _starts = [];
+    private int _valid;
+
+    /// <summary>
+    /// A change: the lines after the changed one need their comment state again. True when the change
+    /// can move comment boundaries (the lines below on the screen must be drawn again).
+    /// </summary>
+    public bool Invalidate(TextDocument doc, DocumentChangeEventArgs e)
+    {
+        // the start of the changed line depends only on the text before it
+        var line = doc.GetLineByOffset(Math.Clamp(e.Offset, 0, doc.TextLength));
+        _valid = Math.Min(_valid, line.LineNumber);
+        return Affects(e.RemovedText) || Affects(e.InsertedText);
+
+        static bool Affects(ITextSource t)
+        {
+            for (int i = 0; i < t.TextLength; i++)
+                if (t.GetCharAt(i) is '/' or '*' or '"' or '\'' or '\\') return true;
+            return false;
+        }
+    }
+
+    public void Reset() => _valid = 0;
+
+    public bool StartsInComment(TextDocument doc, int lineNumber)
+    {
+        if (_valid == 0)
+        {
+            if (_starts.Count == 0) _starts.Add(false);
+            _starts[0] = false;
+            _valid = 1;
+        }
+        while (_valid < lineNumber)
+        {
+            bool after = DtsHighlighter.CommentStateAfter(doc.GetText(doc.GetLineByNumber(_valid)), _starts[_valid - 1]);
+            if (_starts.Count <= _valid) _starts.Add(after);
+            else _starts[_valid] = after;
+            _valid++;
+        }
+        return _starts[lineNumber - 1];
+    }
 
     public void SetPalette(bool dark, Brush text)
     {
@@ -1308,9 +1358,7 @@ internal sealed class DtsColorizer(CodeEditor owner) : DocumentColorizingTransfo
     {
         if (!owner.Highlighting) return;
         var doc = CurrentContext.Document;
-        _commentStates ??= DtsHighlighter.ComputeCommentStates(doc.Text);
-        int index = line.LineNumber - 1;
-        bool inComment = index < _commentStates.Count && _commentStates[index];
+        bool inComment = StartsInComment(doc, line.LineNumber);
         var text = doc.GetText(line);
         foreach (var tok in DtsHighlighter.Tokenize(text, ref inComment))
         {
