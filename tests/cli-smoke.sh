@@ -33,9 +33,12 @@ step "check"
 if "$CLI" check base.dtb 2> check.txt; then echo "base.dtb has findings"; exit 1; fi
 grep -q 'Warning (graph_port): /client: graph port node name' check.txt
 if have dtc; then
+  # the findings; which checks depend on which changes between dtc versions (the program follows 1.7.0),
+  # so the "Failed prerequisite" lines are left out
   dtc -I dtb -O dtb -o /dev/null base.dtb 2> dtc-check.txt || true
-  diff <(sed 's/^[^:]*: //' check.txt | sort) <(sed 's/^[^:]*: //' dtc-check.txt | sort)
-  echo "same findings as dtc"
+  findings() { sed 's/^[^:]*: //' "$1" | grep -v 'Failed prerequisite' | sort; }
+  diff <(findings check.txt) <(findings dtc-check.txt)
+  echo "same findings as $(dtc --version | head -1)"
 fi
 "$CLI" check base.dtb -W no-gpios_property -W no-graph_port
 
