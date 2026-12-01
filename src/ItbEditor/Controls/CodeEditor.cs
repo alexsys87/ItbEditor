@@ -510,7 +510,7 @@ public sealed class CodeEditor : Border
     {
         int caret = _editor.CaretOffset;
         var inner = _folding.GetFoldingsContaining(caret).OrderByDescending(f => f.StartOffset).FirstOrDefault()
-                    ?? _folding.GetFoldingsAt(_editor.Document.GetLineByOffset(caret).EndOffset - 1).FirstOrDefault();
+                    ?? _folding.GetFoldingsAt(Math.Max(0, _editor.Document.GetLineByOffset(caret).EndOffset - 1)).FirstOrDefault();
         if (inner != null) inner.IsFolded = folded;
     }
 
