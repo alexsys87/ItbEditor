@@ -253,6 +253,7 @@
                                     <ui:Button x:Name="ReplaceCompressButton" Click="OnReplaceCompress" Content="{DynamicResource Fit.ReplaceCompress}" Icon="{ui:SymbolIcon ArrowUpload24}" Style="{StaticResource SmallButton}" />
                                     <ui:Button Click="OnHexView" Content="{DynamicResource Fit.HexView}" Icon="{ui:SymbolIcon DocumentSearch24}" Style="{StaticResource SmallButton}" />
                                     <ui:Button x:Name="EditDtbButton" Click="OnEditDtb" Content="{DynamicResource Fit.EditDtb}" Icon="{ui:SymbolIcon Code24}" Style="{StaticResource AccentButton}" />
+                                    <ui:Button x:Name="CheckDtbButton" Click="OnCheckDtb" Content="{DynamicResource Chk.CheckDtb}" Icon="{ui:SymbolIcon ShieldCheckmark24}" Style="{StaticResource SmallButton}" />
                                 </WrapPanel>
                             </StackPanel>
                         </Border>

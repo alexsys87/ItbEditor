@@ -82,6 +82,7 @@ public static class Cli
         new KeygenCommand(),
         new AddKeyCommand(),
         new OverlayCommand(),
+        new CheckCommand(),
         new DiffCommand(),
         new CompressCommand(),
         new DecompressCommand(),

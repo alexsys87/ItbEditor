@@ -41,10 +41,11 @@ public static class DtsCompiler
         }
         else
         {
-            text = DtsPreprocessor.StripComments(source.Replace("\r\n", "\n"));
-            map = new SourceMap();
-            int lines = text.Count(c => c == '\n') + 1;
-            for (int i = 1; i <= lines; i++) map.Add(filePath, i);
+            // dtc without cpp: comments and dtc's own /include/ only
+            var pp = new DtsPreprocessor(options, diags);
+            pp.ProcessIncludesOnly(source, filePath);
+            text = pp.Output;
+            map = pp.Map;
         }
         map.Attach(text);
 
@@ -109,6 +110,12 @@ public static class DtsCompiler
         public bool Deleted;
         public int Pos;
         public byte[]? Final;
+
+        /// <summary>Made by the compiler (phandle), not parsed: no dtc type markers.</summary>
+        public bool Synthetic;
+
+        /// <summary>Labels inside the value ("prop = <1 lbl: 2>"), only checked for duplicates as dtc does.</summary>
+        public List<string> ValueLabels = [];
     }
 
     private sealed class DNode
@@ -150,16 +157,18 @@ public static class DtsCompiler
         private readonly string _s = text;
         private int _p;
         private readonly DNode _root = new() { Name = "" };
+        private bool _rootSeen;
+        private List<string>? _valueLabels;
         private readonly List<FdtReserveEntry> _reserves = [];
         private int _nextFragment;
         private bool _seenVersion;
 
         public bool IsPlugin { get; private set; }
 
-        private void Error(int pos, string msg)
+        private void Error(int pos, string msg, string? code = null)
         {
             var (f, l, c) = map.Locate(pos);
-            diags.Add(new DtsDiagnostic(DtsSeverity.Error, msg, f, l, c));
+            diags.Add(new DtsDiagnostic(DtsSeverity.Error, msg, f, l, c) { Code = code });
         }
 
         private void Warn(int pos, string msg)
@@ -344,9 +353,12 @@ public static class DtsCompiler
                         Warn(pos, "Missing /dts-v1/ tag, assuming version 1 syntax");
                         _seenVersion = true;
                     }
+                    bool firstRoot = !_rootSeen;
+                    if (firstRoot) _root.Pos = _p;
+                    _rootSeen = true;
                     _p++;
                     foreach (var l in labels) PrependLabel(_root, l);
-                    ParseNodeBody(_root);
+                    ParseNodeBody(_root, firstRoot);
                     Expect(';');
                     continue;
                 }
@@ -359,7 +371,7 @@ public static class DtsCompiler
                     if (target != null)
                     {
                         foreach (var l in labels) PrependLabel(target, l);
-                        ParseNodeBody(target);
+                        ParseNodeBody(target, fresh: false);
                     }
                     else if (IsPlugin)
                     {
@@ -367,14 +379,14 @@ public static class DtsCompiler
                             Error(rp, $"Label-relative reference {r} not supported in plugin");
                         var overlay = new DNode { Name = "__overlay__", Pos = rp };
                         foreach (var l in labels) AddLabel(overlay, l);
-                        ParseNodeBody(overlay);
+                        ParseNodeBody(overlay, fresh: true);
                         AddOrphan(overlay, r, rp);
                     }
                     else
                     {
                         Error(rp, $"Label or path {r} not found");
                         // parse and discard to continue reporting errors
-                        ParseNodeBody(new DNode { Name = "__discard__" });
+                        ParseNodeBody(new DNode { Name = "__discard__" }, fresh: false);
                     }
                     Expect(';');
                     continue;
@@ -408,9 +420,15 @@ public static class DtsCompiler
             if (!n.Labels.Contains(label)) n.Labels.Insert(0, label);
         }
 
-        private void ParseNodeBody(DNode target)
+        /// <param name="fresh">
+        /// The body defines a new node. dtc reports a name used twice in such a body (duplicate_node_names,
+        /// duplicate_property_names); a body that extends an existing node is merged into it instead.
+        /// </param>
+        private void ParseNodeBody(DNode target, bool fresh)
         {
             Expect('{');
+            var bodyProps = new Dictionary<string, int>();
+            var bodyNodes = new HashSet<string>();
             while (true)
             {
                 Ws();
@@ -427,6 +445,7 @@ public static class DtsCompiler
                     if (name.Length == 0) throw Syntax("Property name expected after /delete-property/");
                     Expect(';');
                     var prop = target.Props.Find(x => x.Name == name);
+                    bodyProps.Remove(name);
                     if (prop != null) prop.Deleted = true;
                     else Warn(np, $"/delete-property/ {name}: no such property in {target.FullPath}");
                     continue;
@@ -448,6 +467,7 @@ public static class DtsCompiler
                         victim = target.LiveChild(what);
                     }
                     Expect(';');
+                    if (victim != null) bodyNodes.Remove(victim.Name);
                     if (victim != null) DeleteNode(victim);
                     else Warn(np, $"/delete-node/ {what}: no such node");
                     continue;
@@ -475,7 +495,11 @@ public static class DtsCompiler
                 Ws();
                 if (Cur == '{')
                 {
+                    if (!bodyNodes.Add(nm) && fresh)
+                        Error(pos, $"{(target.Parent == null ? "" : target.FullPath)}/{nm}: Duplicate node name", "duplicate_node_names");
                     var child = target.Child(nm);
+                    // a new child's body is built fresh, even inside a body that extends its parent
+                    bool newChild = child == null;
                     if (child == null)
                     {
                         child = new DNode { Name = nm, Parent = target, Pos = pos };
@@ -488,20 +512,25 @@ public static class DtsCompiler
                         foreach (var l in labels) PrependLabel(child, l);
                     }
                     if (omit) child.OmitIfNoRef = true;
-                    ParseNodeBody(child);
+                    ParseNodeBody(child, newChild);
                     Expect(';');
                 }
                 else if (Cur == '=')
                 {
                     _p++;
+                    _valueLabels = [];
                     var value = ParsePropValue();
+                    var valueLabels = _valueLabels;
+                    _valueLabels = null;
                     Expect(';');
-                    SetProp(target, nm, value, labels, pos);
+                    if (fresh) DuplicateProp(target, nm, pos, bodyProps);
+                    SetProp(target, nm, value, labels, pos).ValueLabels = valueLabels;
                 }
                 else if (Cur == ';')
                 {
                     _p++;
-                    SetProp(target, nm, [], labels, pos);
+                    if (fresh) DuplicateProp(target, nm, pos, bodyProps);
+                    SetProp(target, nm, [], labels, pos).ValueLabels = [];
                 }
                 else
                 {
@@ -510,18 +539,30 @@ public static class DtsCompiler
             }
         }
 
-        private static void SetProp(DNode node, string name, List<Seg> value, List<string> labels, int pos)
+        private void DuplicateProp(DNode target, string name, int pos, Dictionary<string, int> bodyProps)
+        {
+            // dtc reports it at the first definition
+            if (bodyProps.TryGetValue(name, out var first))
+                Error(first, $"{target.FullPath}:{name}: Duplicate property name", "duplicate_property_names");
+            else
+                bodyProps[name] = pos;
+        }
+
+        private static DProp SetProp(DNode node, string name, List<Seg> value, List<string> labels, int pos)
         {
             var existing = node.Props.Find(x => x.Name == name);
             if (existing != null)
             {
                 existing.Value = value;
                 existing.Deleted = false;
+                existing.Pos = pos; // dtc: the latest definition is the property's position
                 foreach (var l in labels)
                     if (!existing.Labels.Contains(l)) existing.Labels.Add(l);
-                return;
+                return existing;
             }
-            node.Props.Add(new DProp { Name = name, Value = value, Labels = labels, Pos = pos });
+            var p = new DProp { Name = name, Value = value, Labels = labels, Pos = pos };
+            node.Props.Add(p);
+            return p;
         }
 
         private static void DeleteNode(DNode n)
@@ -540,7 +581,7 @@ public static class DtsCompiler
             var segs = new List<Seg>();
             while (true)
             {
-                ReadLabels();
+                _valueLabels?.AddRange(ReadLabels());
                 Ws();
                 char c = Cur;
                 if (c == '"')
@@ -586,7 +627,7 @@ public static class DtsCompiler
                 {
                     throw Syntax(Eof ? "Unexpected end of file in property value" : $"Unexpected '{c}' in property value");
                 }
-                ReadLabels();
+                _valueLabels?.AddRange(ReadLabels());
                 Ws();
                 if (Cur == ',')
                 {
@@ -643,7 +684,7 @@ public static class DtsCompiler
             var ms = new MemoryStream();
             while (true)
             {
-                ReadLabels();
+                _valueLabels?.AddRange(ReadLabels());
                 Ws();
                 if (Cur == ']')
                 {
@@ -712,7 +753,7 @@ public static class DtsCompiler
 
             while (true)
             {
-                ReadLabels();
+                _valueLabels?.AddRange(ReadLabels());
                 Ws();
                 if (Eof) throw Syntax("Unterminated cell list (missing '>')");
                 if (Cur == '>')
@@ -913,7 +954,7 @@ public static class DtsCompiler
                 }
                 else
                 {
-                    node.Props.Add(new DProp { Name = "phandle", Value = [new BytesSeg(BigEndian.U32(node.Phandle))] });
+                    node.Props.Add(new DProp { Name = "phandle", Value = [new BytesSeg(BigEndian.U32(node.Phandle))], Synthetic = true });
                 }
             }
             return node.Phandle;
@@ -931,10 +972,9 @@ public static class DtsCompiler
                 var np = n.LiveProps.FirstOrDefault(p => p.Name == "name");
                 if (np == null || n.Parent == null) continue;
                 var baseName = n.Name.Contains('@') ? n.Name[..n.Name.IndexOf('@')] : n.Name;
+                // an incorrect one is reported by the name_properties check
                 if (np.Value.Count == 1 && np.Value[0] is BytesSeg nb && nb.Data.AsSpan().SequenceEqual(BigEndian.CString(baseName)))
                     n.Props.Remove(np);
-                else
-                    Warn(np.Pos, $"\"name\" property in {n.FullPath} is incorrect (does not match the node name)");
             }
 
             // boot cpu id: "reg" of the first /cpus child (same as dtc's guess_boot_cpuid)
@@ -944,40 +984,8 @@ public static class DtsCompiler
                 reg.Value.Count == 1 && reg.Value[0] is BytesSeg { Data.Length: 4 } regBytes)
                 bootCpu = BigEndian.ReadU32(regBytes.Data, 0);
 
-            // duplicate label check (node and property labels share one namespace)
-            var labelOwners = new Dictionary<string, (object Owner, string Where)>();
-            void CheckLabel(string l, object owner, string where, int pos)
-            {
-                if (labelOwners.TryGetValue(l, out var other))
-                {
-                    if (!ReferenceEquals(other.Owner, owner))
-                        Error(pos, $"Duplicate label '{l}' on {where} and {other.Where}");
-                }
-                else labelOwners[l] = (owner, where);
-            }
-            foreach (var n in PreOrder(_root))
-            {
-                foreach (var l in n.Labels) CheckLabel(l, n, n.FullPath, n.Pos);
-                foreach (var p in n.LiveProps)
-                    foreach (var l in p.Labels) CheckLabel(l, p, $"property '{p.Name}' in {n.FullPath}", p.Pos);
-            }
-
-            // explicit phandles
-            foreach (var n in PreOrder(_root))
-            {
-                var ph = n.LiveProps.FirstOrDefault(p => p.Name == "phandle") ?? n.LiveProps.FirstOrDefault(p => p.Name == "linux,phandle");
-                if (ph != null && ph.Value.Count == 1 && ph.Value[0] is BytesSeg { Data.Length: 4 } bs)
-                {
-                    uint v = BigEndian.ReadU32(bs.Data, 0);
-                    if (v == 0 || v == 0xffffffff) Error(ph.Pos, $"{n.FullPath} has invalid phandle value 0x{v:x}");
-                    else
-                    {
-                        var dup = PreOrder(_root).FirstOrDefault(o => o != n && o.Phandle == v);
-                        if (dup != null) Error(ph.Pos, $"{n.FullPath} has duplicated phandle 0x{v:x} (seen before at {dup.FullPath})");
-                        n.Phandle = v;
-                    }
-                }
-            }
+            CheckDuplicateLabels();
+            CheckExplicitPhandles();
 
             var unresolved = false;
             // phandle references
@@ -1001,7 +1009,7 @@ public static class DtsCompiler
                             }
                             else
                             {
-                                Error(r.Pos, $"Reference to non-existent node or label \"{r.Ref}\"");
+                                Error(r.Pos, $"{n.FullPath}: Reference to non-existent node or label \"{r.Ref}\"", "phandle_references");
                             }
                             continue;
                         }
@@ -1018,7 +1026,7 @@ public static class DtsCompiler
                         var target = Lookup(r.Ref);
                         if (target == null)
                         {
-                            Error(r.Pos, $"Reference to non-existent node or label \"{r.Ref}\"");
+                            Error(r.Pos, $"{n.FullPath}: Reference to non-existent node or label \"{r.Ref}\"", "path_references");
                             continue;
                         }
                         r.PathValue = target.FullPath;
@@ -1035,6 +1043,10 @@ public static class DtsCompiler
             foreach (var n in PreOrder(_root))
                 foreach (var p in n.LiveProps)
                     Finalize(p);
+
+            // dtc's checks run here: references resolved, before __symbols__ and the fixup nodes
+            if (options.RunChecks && !diags.Any(d => d.Severity == DtsSeverity.Error))
+                RunChecks();
 
             if (options.GenerateSymbols && PreOrder(_root).Any(n => n.Labels.Count > 0 || n.HadLabels))
             {
@@ -1094,6 +1106,130 @@ public static class DtsCompiler
             var tree = new FdtTree(ToFdt(_root)) { BootCpuId = bootCpu };
             tree.ReserveMap.AddRange(_reserves);
             return tree;
+        }
+
+        /// <summary>
+        /// dtc's duplicate_label check: node, property and value labels share one name space. The other owner is
+        /// the first node with the label, else the first property, else the first value label (in that order).
+        /// </summary>
+        private void CheckDuplicateLabels()
+        {
+            static string Desc(DNode n, DProp? p, bool mark) =>
+                $"{(mark ? "value of " : "")}{(p != null ? $"'{p.Name}' in " : "")}{n.FullPath}";
+            var nodes = PreOrder(_root).ToList();
+            (DNode Node, DProp? Prop, int Mark)? Find(string label)
+            {
+                foreach (var n in nodes)
+                    if (n.Labels.Contains(label)) return (n, null, -1);
+                foreach (var n in nodes)
+                    foreach (var p in n.LiveProps)
+                        if (p.Labels.Contains(label)) return (n, p, -1);
+                foreach (var n in nodes)
+                    foreach (var p in n.LiveProps)
+                        if (p.ValueLabels.IndexOf(label) is var i and >= 0) return (n, p, i);
+                return null;
+            }
+            void Check(string label, DNode node, DProp? prop, int mark)
+            {
+                if (Find(label) is not { } other) return;
+                if (other.Node != node || other.Prop != prop || other.Mark != mark)
+                    Error(node.Pos, $"{node.FullPath}: Duplicate label '{label}' on {Desc(node, prop, mark >= 0)} and {Desc(other.Node, other.Prop, other.Mark >= 0)}", "duplicate_label");
+            }
+            foreach (var n in nodes)
+            {
+                foreach (var l in n.Labels) Check(l, n, null, -1);
+                foreach (var p in n.LiveProps)
+                {
+                    foreach (var l in p.Labels) Check(l, n, p, -1);
+                    for (int i = 0; i < p.ValueLabels.Count; i++) Check(p.ValueLabels[i], n, p, i);
+                }
+            }
+        }
+
+        /// <summary>dtc's explicit_phandles check: "phandle" / "linux,phandle" values set by the source.</summary>
+        private void CheckExplicitPhandles()
+        {
+            foreach (var n in PreOrder(_root))
+            {
+                uint PhandleProp(string name)
+                {
+                    var prop = n.LiveProps.FirstOrDefault(p => p.Name == name);
+                    if (prop == null) return 0;
+                    int length = prop.Value.Sum(seg => seg switch
+                    {
+                        BytesSeg b => b.Data.Length,
+                        RefSeg { IsPath: true } r => (Lookup(r.Ref)?.FullPath.Length ?? 0) + 1,
+                        _ => 4,
+                    });
+                    if (length != 4)
+                    {
+                        Error(prop.Pos, $"{n.FullPath}:{name}: bad length ({length}) {name} property", "explicit_phandles");
+                        return 0;
+                    }
+                    if (prop.Value.OfType<RefSeg>().FirstOrDefault(r => !r.IsPath) is { } self)
+                    {
+                        // "phandle = <&this-node>" asks for a phandle; any other node is nonsense
+                        if (Lookup(self.Ref) != n) Error(n.Pos, $"{n.FullPath}: {name} is a reference to another node", "explicit_phandles");
+                        return 0;
+                    }
+                    var bytes = prop.Value.OfType<BytesSeg>().SelectMany(b => b.Data).ToArray();
+                    uint v = BigEndian.ReadU32(bytes, 0);
+                    if (v == 0 || v == 0xffffffff)
+                    {
+                        Error(prop.Pos, $"{n.FullPath}:{name}: bad value (0x{v:x}) in {name} property", "explicit_phandles");
+                        return 0;
+                    }
+                    return v;
+                }
+                uint phandle = PhandleProp("phandle");
+                uint linux = PhandleProp("linux,phandle");
+                if (phandle == 0 && linux == 0) continue;
+                if (linux != 0 && phandle != 0 && phandle != linux)
+                    Error(n.Pos, $"{n.FullPath}: mismatching 'phandle' and 'linux,phandle' properties", "explicit_phandles");
+                if (linux != 0 && phandle == 0) phandle = linux;
+                var other = PreOrder(_root).FirstOrDefault(o => o.Phandle == phandle);
+                if (other != null && other != n)
+                {
+                    Error(n.Pos, $"{n.FullPath}: duplicated phandle 0x{phandle:x} (seen before at {other.FullPath})", "explicit_phandles");
+                    continue;
+                }
+                n.Phandle = phandle;
+            }
+        }
+
+        private void RunChecks()
+        {
+            var nodes = new Dictionary<DtsChecks.CheckNode, DNode>();
+            var props = new Dictionary<DtsChecks.CheckProp, DProp>();
+            DtsChecks.CheckNode Build(DNode n, DtsChecks.CheckNode? parent)
+            {
+                var first = n.Children.FirstOrDefault();
+                var c = new DtsChecks.CheckNode { Name = n.Name, Parent = parent, AnyChildren = first != null, FirstChildName = first?.Name };
+                nodes[c] = n;
+                foreach (var p in n.LiveProps)
+                {
+                    var cp = new DtsChecks.CheckProp
+                    {
+                        Name = p.Name,
+                        Value = p.Final ?? FinalizeAndReturn(p),
+                        HasMarkers = !p.Synthetic && p.Value.Count > 0,
+                        PhandleRefs = p.Value.OfType<RefSeg>().Where(x => !x.IsPath).Select(x => x.FinalOffset).ToHashSet(),
+                    };
+                    props[cp] = p;
+                    c.Props.Add(cp);
+                }
+                foreach (var ch in n.Live) c.Children.Add(Build(ch, c));
+                return c;
+            }
+            var root = Build(_root, null);
+            foreach (var f in DtsChecks.Run(root, IsPlugin, options.CheckOptions))
+            {
+                int pos = f.Prop != null && props.TryGetValue(f.Prop, out var dp) ? dp.Pos
+                    : f.Node != null && nodes.TryGetValue(f.Node, out var dn) ? dn.Pos
+                    : _root.Pos;
+                var (file, line, col) = map.Locate(pos);
+                diags.Add(new DtsDiagnostic(f.Message.Severity, f.Message.Message, file, line, col) { Code = f.Message.Check });
+            }
         }
 
         private static DNode NewChild(DNode parent, string name)

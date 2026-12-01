@@ -327,6 +327,7 @@ public sealed class CodeEditor : Border
         {
             _commentStates = null;
             ErrorLines.Clear();
+            WarningLines.Clear();
             QueueRender();
             TextChanged?.Invoke(this, EventArgs.Empty);
         };
@@ -349,6 +350,9 @@ public sealed class CodeEditor : Border
 
     /// <summary>0-based line numbers that are marked as having errors.</summary>
     public HashSet<int> ErrorLines { get; } = [];
+
+    /// <summary>Zero-based lines with a warning (amber underline) and no error.</summary>
+    public HashSet<int> WarningLines { get; } = [];
 
     public string Text
     {
@@ -527,10 +531,16 @@ public sealed class CodeEditor : Border
         return count;
     }
 
-    public void MarkErrorLines(IEnumerable<int> oneBasedLines)
+    public void MarkErrorLines(IEnumerable<int> oneBasedLines) => MarkLines(oneBasedLines, []);
+
+    /// <summary>Underlines lines with errors (red) and warnings (amber); both one-based.</summary>
+    public void MarkLines(IEnumerable<int> errorLines, IEnumerable<int> warningLines)
     {
         ErrorLines.Clear();
-        foreach (var l in oneBasedLines) ErrorLines.Add(l - 1);
+        WarningLines.Clear();
+        foreach (var l in errorLines) ErrorLines.Add(l - 1);
+        foreach (var l in warningLines)
+            if (!ErrorLines.Contains(l - 1)) WarningLines.Add(l - 1);
         QueueRender();
     }
 
@@ -538,11 +548,12 @@ public sealed class CodeEditor : Border
 
     private sealed class HighlightLayer(CodeEditor owner) : FrameworkElement
     {
-        private static readonly Pen ErrorPen = CreateErrorPen();
+        private static readonly Pen ErrorPen = CreatePen(Color.FromRgb(0xE5, 0x39, 0x35));
+        private static readonly Pen WarningPen = CreatePen(Color.FromRgb(0xE0, 0x9B, 0x16));
 
-        private static Pen CreateErrorPen()
+        private static Pen CreatePen(Color color)
         {
-            var p = new Pen(new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)), 1.5);
+            var p = new Pen(new SolidColorBrush(color), 1.5);
             p.Freeze();
             return p;
         }
@@ -602,7 +613,8 @@ public sealed class CodeEditor : Border
                     }
                 }
 
-                if (owner.ErrorLines.Contains(line) && firstRect is { } fr && lastRect is { } lr)
+                bool isError = owner.ErrorLines.Contains(line);
+                if ((isError || owner.WarningLines.Contains(line)) && firstRect is { } fr && lastRect is { } lr)
                 {
                     double y = fr.Bottom - 1;
                     // wavy underline
@@ -618,7 +630,7 @@ public sealed class CodeEditor : Border
                         }
                     }
                     geo.Freeze();
-                    dc.DrawGeometry(null, ErrorPen, geo);
+                    dc.DrawGeometry(null, isError ? ErrorPen : WarningPen, geo);
                 }
             }
         }
@@ -650,7 +662,9 @@ public sealed class CodeEditor : Border
                 var r = tb.GetRectFromCharacterIndex(start);
                 if (r.IsEmpty) continue;
                 var pt = tb.TranslatePoint(new Point(0, r.Top), this);
-                var brush = owner.ErrorLines.Contains(line) ? Brushes.IndianRed : line == caretLine ? owner.TextBrush : dim;
+                var brush = owner.ErrorLines.Contains(line) ? Brushes.IndianRed
+                    : owner.WarningLines.Contains(line) ? Brushes.Goldenrod
+                    : line == caretLine ? owner.TextBrush : dim;
                 var ft = new FormattedText((line + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight, typeface, tb.FontSize * 0.92, brush, ppd);
                 dc.DrawText(ft, new Point(ActualWidth - ft.Width - 8, pt.Y + (r.Height - ft.Height) / 2));

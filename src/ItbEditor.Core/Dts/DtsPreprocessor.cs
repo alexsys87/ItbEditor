@@ -49,6 +49,18 @@ public sealed partial class DtsPreprocessor
 
     public void Process(string text, string? filePath) => ProcessFile(text, filePath);
 
+    /// <summary>
+    /// Without the C preprocessor (dtc without cpp): only comments are removed and dtc's own /include/ "file"
+    /// is expanded; '#' lines and macros stay as they are.
+    /// </summary>
+    public void ProcessIncludesOnly(string text, string? filePath)
+    {
+        _cpp = false;
+        ProcessFile(text, filePath);
+    }
+
+    private bool _cpp = true;
+
     private void Diag(DtsSeverity sev, string msg, string? file, int line) =>
         _diagnostics.Add(new DtsDiagnostic(sev, msg, file, line, 1));
 
@@ -77,11 +89,11 @@ public sealed partial class DtsPreprocessor
             int startLine = i + 1;
             var line = physical[i++];
             // line continuation
-            while (line.EndsWith('\\') && i < physical.Length)
+            while (_cpp && line.EndsWith('\\') && i < physical.Length)
                 line = line[..^1] + physical[i++];
 
             var trimmed = line.TrimStart();
-            if (trimmed.StartsWith('#'))
+            if (_cpp && trimmed.StartsWith('#'))
             {
                 var rest = trimmed[1..].TrimStart();
                 var m = DirectiveRegex().Match(rest);
@@ -176,7 +188,7 @@ public sealed partial class DtsPreprocessor
 
             // function-like macro invocation spanning several lines
             int joins = 0;
-            while (i < physical.Length && joins < 200 && HasOpenMacroCall(line))
+            while (_cpp && i < physical.Length && joins < 200 && HasOpenMacroCall(line))
             {
                 line = line + " " + physical[i++].Trim();
                 joins++;
@@ -194,14 +206,14 @@ public sealed partial class DtsPreprocessor
                     break;
                 }
                 int close = after.IndexOf('"', 1);
-                if (before.Trim().Length > 0) Emit(_macros.Count > 0 ? ExpandMacros(before, []) : before, file, startLine);
+                if (before.Trim().Length > 0) Emit(_cpp && _macros.Count > 0 ? ExpandMacros(before, []) : before, file, startLine);
                 DoInclude(after[..(close + 1)], file, startLine, angleAllowed: false);
                 line = after[(close + 1)..];
                 inc = IndexOfOutsideStrings(line, "/include/");
             }
             if (line.Trim().Length == 0 && trimmed.Length > 0) continue;
 
-            Emit(_macros.Count > 0 ? ExpandMacros(line, []) : line, file, startLine);
+            Emit(_cpp && _macros.Count > 0 ? ExpandMacros(line, []) : line, file, startLine);
         }
 
         if (conds.Count > 0) Diag(DtsSeverity.Error, "Unterminated #if/#ifdef block", file, physical.Length);

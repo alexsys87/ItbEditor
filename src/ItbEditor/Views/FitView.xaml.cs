@@ -230,6 +230,8 @@ public partial class FitView : UserControl
         ReplaceCompressButton.IsEnabled = codec;
         EditDtbButton.IsEnabled = FitImage.IsDeviceTree(img) && Compression.CanHandle(comp);
         EditDtbButton.Visibility = FitImage.IsDeviceTree(img) ? Visibility.Visible : Visibility.Collapsed;
+        CheckDtbButton.IsEnabled = EditDtbButton.IsEnabled;
+        CheckDtbButton.Visibility = EditDtbButton.Visibility;
         RefreshHashGrid(img);
     }
 
@@ -656,6 +658,21 @@ public partial class FitView : UserControl
         catch (Exception ex)
         {
             await Dialogs.ErrorAsync(Loc.F("Msg.DecompileFailed", ex.Message));
+        }
+    }
+
+    private async void OnCheckDtb(object sender, RoutedEventArgs e)
+    {
+        if (_currentImage is not { } img) return;
+        try
+        {
+            CommitPendingEdits();
+            var report = DtsCheckReport.BuildForImage(img); // fast, and Loc needs the UI thread
+            DtsCheckReport.Show(Loc.T("Chk.Title"), report, this);
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(ex);
         }
     }
 

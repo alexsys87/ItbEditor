@@ -28,6 +28,20 @@ if have dtc; then
   echo "same bytes as dtc"
 fi
 
+step "check"
+# the overlay test base has two findings; dtc -I dtb reports the same ones
+if "$CLI" check base.dtb 2> check.txt; then echo "base.dtb has findings"; exit 1; fi
+grep -q 'Warning (graph_port): /client: graph port node name' check.txt
+if have dtc; then
+  # the findings; which checks depend on which changes between dtc versions (the program follows 1.7.0),
+  # so the "Failed prerequisite" lines are left out
+  dtc -I dtb -O dtb -o /dev/null base.dtb 2> dtc-check.txt || true
+  findings() { sed 's/^[^:]*: //' "$1" | grep -v 'Failed prerequisite' | sort; }
+  diff <(findings check.txt) <(findings dtc-check.txt)
+  echo "same findings as $(dtc --version | head -1)"
+fi
+"$CLI" check base.dtb -W no-gpios_property -W no-graph_port
+
 step "overlay"
 "$CLI" overlay base.dtb "$DATA/overlay/overlay.dtbo" "$DATA/overlay/second.dtbo" --libfdt-phandles -o merged.dtb
 "$CLI" diff merged.dtb "$DATA/overlay/expected-two.dtb" -q

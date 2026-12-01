@@ -27,7 +27,7 @@ public sealed class DiagnosticItem(DtsDiagnostic d)
             _ => Loc.T("Diag.Info"),
         };
         var file = d.File != null ? Path.GetFileName(d.File) : "";
-        return $"{sev,-8} {file}:{d.Line}:{d.Column}  {d.Message}";
+        return $"{sev,-8} {file}:{d.Line}:{d.Column}  {d.Message}{(d.Code != null ? $"  [{d.Code}]" : "")}";
     }
 }
 
@@ -75,6 +75,8 @@ public partial class DtsEditorView : UserControl
         {
             GenerateSymbols = AppSettings.Current.GenerateSymbols,
             IncludePaths = [.. AppSettings.Current.IncludePaths],
+            RunChecks = AppSettings.Current.RunDtsChecks,
+            CheckOptions = CreateCheckOptions(),
         };
         if (sourcePath != null)
         {
@@ -87,6 +89,15 @@ public partial class DtsEditorView : UserControl
                 if (Directory.Exists(inc)) o.IncludePaths.Add(inc);
             }
         }
+        return o;
+    }
+
+    /// <summary>The checks the settings turn off (names that are not checks are ignored).</summary>
+    public static DtsCheckOptions CreateCheckOptions()
+    {
+        var o = new DtsCheckOptions();
+        foreach (var name in AppSettings.Current.DisabledChecks)
+            if (DtsChecks.Names.Contains(name)) o.Disable.Add(name);
         return o;
     }
 
@@ -235,9 +246,9 @@ public partial class DtsEditorView : UserControl
         foreach (var d in diags) DiagList.Items.Add(new DiagnosticItem(d));
         DiagTitle.Text = summary;
         DiagPanel.Visibility = Visibility.Visible;
-        Code.MarkErrorLines(diags
-            .Where(d => d.Severity == DtsSeverity.Error && IsInCurrentDocument(d))
-            .Select(d => d.Line));
+        Code.MarkLines(
+            diags.Where(d => d.Severity == DtsSeverity.Error && IsInCurrentDocument(d)).Select(d => d.Line),
+            diags.Where(d => d.Severity == DtsSeverity.Warning && IsInCurrentDocument(d)).Select(d => d.Line));
     }
 
     /// <summary>True if the diagnostic points into the text shown in the editor (not into an included file).</summary>

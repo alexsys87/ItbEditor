@@ -315,6 +315,10 @@
     <sys:String x:Key="Set.Language">Language</sys:String>
     <sys:String x:Key="Set.StripGenerated">Remove generated values (hash values, timestamp) when exporting ITS</sys:String>
     <sys:String x:Key="Set.Symbols">Generate __symbols__ (dtc -@)</sys:String>
+    <sys:String x:Key="Set.Checks">Check the tree when compiling (dtc checks: reg and ranges, unit addresses, buses, phandle arguments, ...)</sys:String>
+    <sys:String x:Key="Set.DisabledChecks">Checks turned off</sys:String>
+    <sys:String x:Key="Set.DisabledChecksHint">Names of dtc checks separated by spaces, like dtc -W no-…: unique_unit_address avoid_unnecessary_addr_size simple_bus_reg …</sys:String>
+    <sys:String x:Key="Set.UnknownChecks" xml:space="preserve">Unknown check names were left out: {0}&#10;&#10;Checks: {1}</sys:String>
     <sys:String x:Key="Set.Theme">Theme</sys:String>
     <sys:String x:Key="Set.ThemeDark">Dark</sys:String>
     <sys:String x:Key="Set.ThemeLight">Light</sys:String>
@@ -472,4 +476,12 @@
     <sys:String x:Key="Upd.Section">Updates</sys:String>
     <sys:String x:Key="Upd.ShowInFolder">Show in folder</sys:String>
     <sys:String x:Key="Upd.UpToDate">You have the latest version ({0}).</sys:String>
+    <sys:String x:Key="Chk.CheckTree">Check the device tree (dtc checks)</sys:String>
+    <sys:String x:Key="Chk.CheckDtb">Check</sys:String>
+    <sys:String x:Key="Chk.Title">Device tree checks</sys:String>
+    <sys:String x:Key="Chk.NoDtbInFit">The FIT image has no device tree (flat_dt) images.</sys:String>
+    <sys:String x:Key="Chk.NoProblems">{0}: no problems found.</sys:String>
+    <sys:String x:Key="Chk.Summary">{0}: {1} finding(s).</sys:String>
+    <sys:String x:Key="Chk.NotDtb">The data is not a device tree blob.</sys:String>
+    <sys:String x:Key="Chk.ImageOk">No problems found.</sys:String>
 </ResourceDictionary>
