@@ -649,6 +649,18 @@ public sealed class DtsSourceModel
         private void Statement(DtsSourceNode node)
         {
             int start = Cur.Start;
+            if (IsKeyword("/include/"))
+            {
+                // dtc's include inside a node: the file's statements belong to this node
+                var kw = Cur;
+                Next();
+                if (!Eof && Cur.Type == DtsTokenType.String)
+                {
+                    AddDtcInclude(kw, Cur);
+                    Next();
+                }
+                return;
+            }
             if (IsKeyword("/delete-property/"))
             {
                 Next();

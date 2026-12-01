@@ -84,7 +84,9 @@ public sealed class DtsSymbolIndex
         // included files first: a later definition (the document's) wins, as with redefined macros
         index.AddIncludes(document, documentPath, options, cache, visited, 0);
         index.AddModel(document, null);
-        if (document.IsPlugin) index.NumberFragments(document);
+        // "/plugin/;" may come from an included file
+        index.IsPlugin = document.IsPlugin || index.Files.Any(f => f.Model.IsPlugin);
+        if (index.IsPlugin) index.NumberFragments(document);
         return index;
     }
 
@@ -123,17 +125,48 @@ public sealed class DtsSymbolIndex
     private void NumberFragments(DtsSourceModel plugin)
     {
         var defined = new HashSet<string>(StringComparer.Ordinal);
+        var models = Files.GroupBy(f => f.Path).ToDictionary(g => g.Key, g => g.First().Model);
+        var seen = new HashSet<DtsSourceModel> { plugin };
         int k = 0;
-        foreach (var top in plugin.TopNodes)
+        // the order after the preprocessor: a top-level #include puts the file's statements in its place
+        void Walk(DtsSourceModel m, int depth)
         {
-            if (top.Kind == DtsNodeKind.PathOverride || top.Kind == DtsNodeKind.LabelOverride && !defined.Contains(top.Reference!))
-                _fragments[top] = $"/fragment@{k++}/__overlay__";
-            foreach (var n in top.DescendantsAndSelf())
-                foreach (var l in n.Labels) defined.Add(l.Name);
+            var events = m.TopNodes.Select(n => (n.Start, Node: (DtsSourceNode?)n, Include: (DtsInclude?)null))
+                .Concat(m.Includes.Where(i => m.NodeAt(i.Span.Start) == null).Select(i => (i.Span.Start, Node: (DtsSourceNode?)null, Include: (DtsInclude?)i)))
+                .OrderBy(e => e.Start);
+            foreach (var (_, top, inc) in events)
+            {
+                if (inc != null)
+                {
+                    if (depth < 32 && ResolvedIncludes.TryGetValue(inc, out var file) && models.TryGetValue(file, out var sub) && seen.Add(sub))
+                        Walk(sub, depth + 1);
+                    continue;
+                }
+                if (top!.Kind == DtsNodeKind.PathOverride || top.Kind == DtsNodeKind.LabelOverride && !defined.Contains(top.Reference!))
+                    _fragments[top] = $"/fragment@{k++}/__overlay__";
+                foreach (var n in top.DescendantsAndSelf())
+                    foreach (var l in n.Labels) defined.Add(l.Name);
+            }
         }
+        Walk(plugin, 0);
     }
 
-    public DtsLabelSymbol? FindLabel(string name) => _labels.GetValueOrDefault(name);
+    /// <summary>The document is an overlay (/plugin/ in it or in an included file).</summary>
+    public bool IsPlugin { get; private set; }
+
+    /// <summary>A label by name; a name that is a macro ("&amp;MIPI_I2C_PARENT" with "#define MIPI_I2C_PARENT i2c3") is expanded.</summary>
+    public DtsLabelSymbol? FindLabel(string name)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            if (_labels.TryGetValue(name, out var l)) return l;
+            if (FindMacro(name) is not { Macro.Parameters: null } m) return null;
+            var v = m.Macro.Value.Trim();
+            if (v.Length == 0 || !DtsLexer.IsLabelStart(v[0]) || !v.All(DtsLexer.IsLabelChar)) return null;
+            name = v;
+        }
+        return null;
+    }
 
     public DtsMacroSymbol? FindMacro(string name) => _macros.GetValueOrDefault(name);
 
@@ -503,6 +536,13 @@ public static class DtsLanguage
         }
 
         bool its = IsItsSource(model, path);
+        // "#inc" being typed at the start of a line: a directive (or a property such as #address-cells)
+        if (start < offset && text[start] == '#' && LineBlankBefore(text, start))
+        {
+            var items = DtsCatalog.PreprocessorDirectives.Select(d => new DtsCompletionItem("#" + d, DtsCompletionKind.Directive, null, "#" + d, 1)).ToList();
+            if (model.NodeAt(start) is { } n0) items.AddRange(StatementItems(model, n0, index, its).Where(i => i.Text.StartsWith('#')));
+            return Result(start, text, offset, items);
+        }
         var prop = model.PropertyAt(offset);
         if (prop is { HasValue: true } && offset >= prop.ValueStart && (prop.Semicolon < 0 || offset <= prop.Semicolon))
         {
@@ -554,6 +594,13 @@ public static class DtsLanguage
         var list = items.GroupBy(i => (i.Text, i.Kind)).Select(g => g.First())
             .OrderByDescending(i => i.Priority).ThenBy(i => i.Text, StringComparer.OrdinalIgnoreCase).ToList();
         return list.Count == 0 ? null : new DtsCompletionResult(start, text[start..offset], list);
+    }
+
+    private static bool LineBlankBefore(string text, int i)
+    {
+        for (int k = i - 1; k >= 0 && text[k] != '\n'; k--)
+            if (!char.IsWhiteSpace(text[k])) return false;
+        return true;
     }
 
     private static bool AtStatementStart(DtsSourceModel model, int start)
