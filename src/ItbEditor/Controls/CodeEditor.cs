@@ -232,6 +232,9 @@ public sealed class CodeEditor : Border
         }
     }
 
+    /// <summary>The parsed document if it is up to date with the text (no parse while typing), else null.</summary>
+    public DtsSourceModel? CurrentModel => _model != null && _modelVersion == _version ? _model : null;
+
     /// <summary>The symbols of the document and its includes.</summary>
     public DtsSymbolIndex Index
     {
@@ -503,13 +506,15 @@ public sealed class CodeEditor : Border
     private void UpdateCaretDecorations()
     {
         int caret = _editor.CaretOffset;
-        DtsSourceModel model;
-        try
+        // while typing the offsets of the last parse are stale: the background parse redraws these
+        if (CurrentModel is not { } model)
         {
-            model = Model;
-        }
-        catch (Exception)
-        {
+            if (_brackets.Pair != null || _occurrences.Spans.Count > 0)
+            {
+                _brackets.Pair = null;
+                _occurrences.Spans = [];
+                _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+            }
             return;
         }
         _brackets.Pair = model.MatchingBracket(caret) is { } p ? (p.Bracket, p.Match) : null;
@@ -578,6 +583,15 @@ public sealed class CodeEditor : Border
 
     private void OnTextEntered(object sender, TextCompositionEventArgs e)
     {
+        if (_completion != null)
+        {
+            // nothing matches what was typed: no empty list
+            var window = _completion;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (_completion == window && window.CompletionList.ListBox.Items.Count == 0) window.Close();
+            });
+        }
         if (e.Text.Length != 1) return;
         char c = e.Text[0];
         if (c == '}') ReindentClosingBrace();

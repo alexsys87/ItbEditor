@@ -190,7 +190,8 @@ public class DtsEditorUiTests
         code.ShowCompletion();
         Assert.NotNull(code.CompletionWindow);
         Assert.Contains("status", code.CompletionTexts);
-        Assert.Contains("compatible", code.CompletionTexts);
+        Assert.Contains("pinctrl-0", code.CompletionTexts);
+        Assert.DoesNotContain("compatible", code.CompletionTexts); // the node has it already
         await UiHost.Idle(200);
         UiHost.Screenshot((FrameworkElement)code.CompletionWindow!.Content, "3-completion-properties");
         code.CompletionWindow!.Close();

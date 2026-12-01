@@ -42,6 +42,16 @@ jobs:
           ITBEDITOR_UI_SCREENSHOTS: ${{ github.workspace }}/artifacts/ui-net${{ matrix.dotnet }}
         run: dotnet test tests/ItbEditor.UiTests -c Release -f net${{ matrix.dotnet }}.0-windows --logger "trx;LogFileName=ui-tests.trx" --logger "console;verbosity=normal" --results-directory test-results
 
+      # the pictures in the log too (base64), for reviews that cannot download artifacts
+      - name: UI screenshots in the log
+        if: always() && matrix.dotnet == '10'
+        run: |
+          Get-ChildItem "artifacts/ui-net${{ matrix.dotnet }}/*.png" -ErrorAction SilentlyContinue | ForEach-Object {
+            "=== BEGIN $($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName), 'InsertLineBreaks')
+            "=== END $($_.Name)"
+          }
+
       - name: Upload UI screenshots
         if: always()
         uses: actions/upload-artifact@v6

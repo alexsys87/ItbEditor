@@ -419,15 +419,9 @@ public partial class DtsEditorView : UserControl
     private void SyncOutlineToCaret()
     {
         if (OutlinePanel.Visibility != Visibility.Visible || _outline.Count == 0) return;
-        DtsSourceNode? node;
-        try
-        {
-            node = Code.Model.EnclosingNode(Code.CaretOffset);
-        }
-        catch (Exception)
-        {
-            return;
-        }
+        // only with a current parse: no parse on every caret move while typing
+        if (Code.CurrentModel is not { } model) return;
+        var node = model.EnclosingNode(Code.CaretOffset);
         var item = node == null ? null : Flatten(_outline).FirstOrDefault(i => i.Node.Start == node.Start && i.Node.Name == node.Name);
         if (item == null || item.IsSelected) return;
         _syncingOutline = true;
