@@ -138,7 +138,7 @@
     <sys:String x:Key="Dts.SaveAs">Сохранить как (Ctrl+Shift+S)</sys:String>
     <sys:String x:Key="Dts.SymbolsTip">Создавать узел __symbols__ (dtc -@), нужен для оверлеев</sys:String>
     <sys:String x:Key="Filter.All">Все файлы (*.*)|*.*</sys:String>
-    <sys:String x:Key="Filter.AnyImage">Все поддерживаемые файлы|*.itb;*.ub;*.fit;*.img;*.dtb;*.dtbo;*.dts;*.dtsi;*.its;*.uimg;uImage*</sys:String>
+    <sys:String x:Key="Filter.AnyImage">Все поддерживаемые файлы|*.itb;*.ub;*.fit;*.img;*.dtb;*.dtbo;*.dts;*.dtsi;*.its;*.uimg;uImage*;*.env</sys:String>
     <sys:String x:Key="Filter.Dtb">Бинарные деревья устройств (*.dtb;*.dtbo)|*.dtb;*.dtbo</sys:String>
     <sys:String x:Key="Filter.Dts">Исходники деревьев устройств (*.dts;*.dtsi)|*.dts;*.dtsi</sys:String>
     <sys:String x:Key="Filter.Fit">FIT-образы (*.itb;*.ub;*.fit;*.img)|*.itb;*.ub;*.fit;*.img</sys:String>
@@ -261,7 +261,7 @@
     <sys:String x:Key="Msg.SelectMultiType">Чтобы добавить части, выберите тип образа «multi».</sys:String>
     <sys:String x:Key="Msg.SinglePartOnly">Несколько частей допустимо только в образах типа multi и script.</sys:String>
     <sys:String x:Key="Msg.UnexpectedError">Непредвиденная ошибка</sys:String>
-    <sys:String x:Key="Msg.UnknownFormat">{0}: неизвестный формат. Поддерживаются: FIT (.itb/.ub/.fit), DTB/DTBO, legacy uImage, DTS/DTSI/ITS.</sys:String>
+    <sys:String x:Key="Msg.UnknownFormat">{0}: неизвестный формат. Поддерживаются: FIT (.itb/.ub/.fit), DTB/DTBO, legacy uImage, DTS/DTSI/ITS, окружение U-Boot.</sys:String>
     <sys:String x:Key="Nav.Compare">Сравнение</sys:String>
     <sys:String x:Key="Nav.Dts">Редактор DTS</sys:String>
     <sys:String x:Key="Nav.Fit">FIT-образ</sys:String>
@@ -502,4 +502,46 @@
     <sys:String x:Key="Set.LiveCheck">Проверять исходник при наборе (ошибки и предупреждения dtc подчёркиваются)</sys:String>
     <sys:String x:Key="Set.AutoComplete">Показывать подсказки при наборе (иначе Ctrl+Пробел)</sys:String>
     <sys:String x:Key="Set.EditorKeys">Ctrl+Пробел — подсказки · F12 / Ctrl+щелчок — к определению · Alt+← — назад · Shift+F12 — ссылки · Ctrl+/ — комментарий · Ctrl+D — дублировать · Alt+↑/↓ — переместить строки · Ctrl+Shift+K — удалить строку · Ctrl+Shift+[ / ] — свернуть · Ctrl+Shift+O — структура · Ctrl+колесо — масштаб · F8 / Shift+F8 — следующая / предыдущая ошибка</sys:String>
+    <sys:String x:Key="Nav.Env">Окружение U-Boot</sys:String>
+    <sys:String x:Key="Filter.Env">Окружение U-Boot (*.env;*.bin)|*.env;*.bin;uboot*;u-boot*</sys:String>
+    <sys:String x:Key="Dlg.OpenEnv">Открыть окружение U-Boot</sys:String>
+    <sys:String x:Key="Dlg.SaveEnv">Сохранить окружение U-Boot</sys:String>
+    <sys:String x:Key="Dlg.ImportEnv">Импорт переменных из текста</sys:String>
+    <sys:String x:Key="Dlg.ExportEnv">Экспорт переменных в текст</sys:String>
+    <sys:String x:Key="Env.New">Новое окружение</sys:String>
+    <sys:String x:Key="Env.NewTip">Пустое окружение; размер и раскладку задайте справа (как CONFIG_ENV_SIZE и CONFIG_SYS_REDUNDAND_ENVIRONMENT платы)</sys:String>
+    <sys:String x:Key="Env.Open">Открыть env</sys:String>
+    <sys:String x:Key="Env.Import">Импорт текста</sys:String>
+    <sys:String x:Key="Env.ImportTip">Задать переменные из текстового файла со строками name=value (вход mkenvimage или вывод fw_printenv)</sys:String>
+    <sys:String x:Key="Env.Export">Экспорт текста</sys:String>
+    <sys:String x:Key="Env.ExportTip">Сохранить переменные строками name=value (вход для mkenvimage, env import -t)</sys:String>
+    <sys:String x:Key="Env.Sort">Сортировать</sys:String>
+    <sys:String x:Key="Env.SortTip">Отсортировать по имени, как их хранят U-Boot (saveenv) и fw_setenv</sys:String>
+    <sys:String x:Key="Env.EmptyTitle">Окружение U-Boot</sys:String>
+    <sys:String x:Key="Env.EmptyHint">Откройте uboot.env, образ из mkenvimage или дамп раздела окружения, чтобы посмотреть и изменить переменные. Размер, redundant-раскладка и порядок байт CRC определяются по CRC; при сохранении он пересчитывается.</sys:String>
+    <sys:String x:Key="Env.Table">Таблица</sys:String>
+    <sys:String x:Key="Env.Text">Текст</sys:String>
+    <sys:String x:Key="Env.Add">Добавить</sys:String>
+    <sys:String x:Key="Env.Filter">Фильтр по имени или значению</sys:String>
+    <sys:String x:Key="Env.TextHint">Одна пара name=value на строку; обратная косая черта в конце строки сохраняет перевод строки в значении; строки с # — комментарии.</sys:String>
+    <sys:String x:Key="Env.ColName">Имя</sys:String>
+    <sys:String x:Key="Env.ColValue">Значение</sys:String>
+    <sys:String x:Key="Env.Layout">Раскладка</sys:String>
+    <sys:String x:Key="Env.Size">Размер</sys:String>
+    <sys:String x:Key="Env.SizeTip">Размер одной копии вместе с заголовком (CONFIG_ENV_SIZE), например 0x4000</sys:String>
+    <sys:String x:Key="Env.Pad">Заполнитель</sys:String>
+    <sys:String x:Key="Env.Redundant">Redundant (байт флагов после CRC)</sys:String>
+    <sys:String x:Key="Env.RedundantTip">CONFIG_SYS_REDUNDAND_ENVIRONMENT: две копии, у каждой байт флагов; U-Boot берёт корректную копию с бо́льшими флагами</sys:String>
+    <sys:String x:Key="Env.BigEndian">CRC big-endian</sys:String>
+    <sys:String x:Key="Env.BothCopies">Записать обе копии</sys:String>
+    <sys:String x:Key="Env.BothCopiesTip">Записать новые переменные в обе копии, а не только в неактивную (fw_setenv пишет в неактивную, оставляя старую как запасную)</sys:String>
+    <sys:String x:Key="Env.Usage">Место</sys:String>
+    <sys:String x:Key="Env.UsageText">{0} переменных, занято {1} из {2} байт, свободно {3}</sys:String>
+    <sys:String x:Key="Env.NewEnv">Новое окружение (не сохранено)</sys:String>
+    <sys:String x:Key="Env.NoteNew">Сохраняется одной копией этого размера.</sys:String>
+    <sys:String x:Key="Env.NoteChanged">Размер или раскладка изменены: сохраняется одна новая копия этого размера (остальное содержимое файла не сохраняется).</sys:String>
+    <sys:String x:Key="Env.NoteTwoCopies">В файле обе копии, активна копия {0}. При сохранении записывается копия {1} со следующим значением флагов, как делает fw_setenv; остальное содержимое файла не меняется.</sys:String>
+    <sys:String x:Key="Env.NoteInPlace">При сохранении окружение перезаписывается на месте; остальное содержимое файла не меняется.</sys:String>
+    <sys:String x:Key="Env.Duplicate">Переменная «{0}» встречается дважды</sys:String>
+    <sys:String x:Key="Env.Imported">Импортировано переменных: {0}</sys:String>
 </ResourceDictionary>

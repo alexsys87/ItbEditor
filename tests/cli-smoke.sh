@@ -111,4 +111,27 @@ for f in "$DATA"/sample.bin.*; do
   "$CLI" decompress "$f" -o - | cmp - "$DATA/sample.bin"
 done
 
+step "U-Boot environment"
+printf '# test\nbootcmd=run boot\nbootdelay=3\nmulti=a\\\nb\n' > env.txt
+"$CLI" mkenv -s 0x4000 -r env.txt -o env.bin
+test "$("$CLI" env -n env.bin bootdelay)" = 3
+cat env.bin env.bin > env-dump.bin
+cp env-dump.bin env-ref.bin
+"$CLI" env env-dump.bin -s bootdelay=0 -s added=1
+test "$("$CLI" env -n env-dump.bin bootdelay)" = 0
+if have mkenvimage && have fw_setenv; then
+  mkenvimage -s 0x4000 -r -o env-mk.bin env.txt
+  cmp env-mk.bin env.bin
+  printf '%s 0x0 0x4000\n%s 0x4000 0x4000\n' "$PWD/env-ref.bin" "$PWD/env-ref.bin" > fw_env.config
+  fw_setenv -c fw_env.config bootdelay 0
+  fw_setenv -c fw_env.config added 1
+  "$CLI" env env-ref.bin --export - > /dev/null
+  # one change at a time, as fw_setenv does it
+  cp env.bin env-a.bin; cat env-a.bin env-a.bin > env-step.bin
+  "$CLI" env env-step.bin -s bootdelay=0
+  "$CLI" env env-step.bin -s added=1
+  cmp env-step.bin env-ref.bin
+  echo "same bytes as mkenvimage and fw_setenv"
+fi
+
 echo "itbeditor-cli smoke test passed"

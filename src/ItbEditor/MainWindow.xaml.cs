@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using ItbEditor.Core.Fdt;
 using ItbEditor.Core.Fit;
+using ItbEditor.Core.UBootEnv;
 using ItbEditor.Core.UImage;
 using ItbEditor.Popups;
 using ItbEditor.Services;
@@ -54,6 +55,7 @@ public partial class MainWindow
         ComparePage.Visibility = tag == "Compare" ? Visibility.Visible : Visibility.Collapsed;
         OverlayPage.Visibility = tag == "Overlay" ? Visibility.Visible : Visibility.Collapsed;
         UImagePage.Visibility = tag == "UImage" ? Visibility.Visible : Visibility.Collapsed;
+        EnvPage.Visibility = tag == "Env" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = tag == "Settings" ? Visibility.Visible : Visibility.Collapsed;
         if (tag == "Tree") TreePage.RefreshIfNeeded();
         if (tag == "Dts") DtsPage.FocusEditor();
@@ -123,6 +125,14 @@ public partial class MainWindow
 
             if (!FdtBlob.HasMagic(head))
             {
+                // a U-Boot environment (uboot.env, a dump of the env partition): found by its CRC
+                if (new FileInfo(path).Length <= 64 * 1024 * 1024 && UBootEnvironment.LooksLikeEnvironment(File.ReadAllBytes(path)))
+                {
+                    if (!await EnvPage.ConfirmDiscardAsync()) return;
+                    EnvPage.LoadFile(path);
+                    Navigate("Env");
+                    return;
+                }
                 await Dialogs.ErrorAsync(Loc.F("Msg.UnknownFormat", Path.GetFileName(path)));
                 return;
             }
@@ -186,7 +196,7 @@ public partial class MainWindow
 
     private void OnOpen(object sender, RoutedEventArgs e)
     {
-        var path = Dialogs.OpenFile("Dlg.OpenImage", Dialogs.AnyOpenFilter, Dialogs.FitFilter, Dialogs.DtbFilter, Dialogs.UImageFilter, Dialogs.DtsFilter, Dialogs.AllFilter);
+        var path = Dialogs.OpenFile("Dlg.OpenImage", Dialogs.AnyOpenFilter, Dialogs.FitFilter, Dialogs.DtbFilter, Dialogs.UImageFilter, Dialogs.DtsFilter, Dialogs.EnvFilter, Dialogs.AllFilter);
         if (path != null) OpenPath(path);
     }
 
@@ -386,11 +396,11 @@ public partial class MainWindow
         await Dispatcher.InvokeAsync(Close);
     }
 
-    private bool HasUnsavedChanges => DocumentState.Current.IsDirty || DtsPage.IsDirty || UImagePage.IsDirty;
+    private bool HasUnsavedChanges => DocumentState.Current.IsDirty || DtsPage.IsDirty || UImagePage.IsDirty || EnvPage.IsDirty;
 
     /// <summary>Asks about every unsaved document. Returns false if the user cancelled.</summary>
     private async Task<bool> ConfirmDiscardAllAsync() =>
-        await ConfirmDiscardAsync() && await DtsPage.ConfirmDiscardAsync() && await UImagePage.ConfirmDiscardAsync();
+        await ConfirmDiscardAsync() && await DtsPage.ConfirmDiscardAsync() && await UImagePage.ConfirmDiscardAsync() && await EnvPage.ConfirmDiscardAsync();
 
     // ------------------------------------------------------------------ updates
 

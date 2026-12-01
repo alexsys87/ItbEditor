@@ -16,6 +16,8 @@ public static class Dialogs
     public const string AllFilter = "Filter.All";
     public const string UImageFilter = "Filter.UImage";
     public const string AnyOpenFilter = "Filter.AnyImage";
+    public const string EnvFilter = "Filter.Env";
+    public const string TextFilter = "Filter.Text";
 
     private static Window? Owner =>
         Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current?.MainWindow;
@@ -42,8 +44,19 @@ public static class Dialogs
         return box;
     }
 
+    /// <summary>
+    /// For tests: answers message boxes instead of showing them (they run a nested loop). Gets the message,
+    /// returns the button: true (yes / save), false (no / don't save), null (cancel / OK).
+    /// </summary>
+    internal static Func<string, bool?>? Answer { get; set; }
+
     public static async Task ErrorAsync(string message, string? title = null)
     {
+        if (Answer != null)
+        {
+            Answer(message);
+            return;
+        }
         var box = Create(title ?? Loc.T("Common.Error"), message);
         await box.ShowDialogAsync();
     }
@@ -52,12 +65,18 @@ public static class Dialogs
 
     public static async Task InfoAsync(string message, string? title = null)
     {
+        if (Answer != null)
+        {
+            Answer(message);
+            return;
+        }
         var box = Create(title ?? Loc.T("App.Title"), message);
         await box.ShowDialogAsync();
     }
 
     public static async Task<bool> ConfirmAsync(string message, string? title = null, string? yes = null)
     {
+        if (Answer != null) return Answer(message) == true;
         var box = Create(title ?? Loc.T("App.Title"), message);
         box.PrimaryButtonText = yes ?? Loc.T("Common.Yes");
         box.CloseButtonText = Loc.T("Common.Cancel");
@@ -67,6 +86,7 @@ public static class Dialogs
     /// <summary>Yes / No / Cancel → true / false / null.</summary>
     public static async Task<bool?> AskSaveChangesAsync(string docName)
     {
+        if (Answer != null) return Answer(Loc.F("Msg.SaveChanges", docName));
         var box = Create(Loc.T("App.Title"), Loc.F("Msg.SaveChanges", docName));
         box.PrimaryButtonText = Loc.T("Common.Save");
         box.SecondaryButtonText = Loc.T("Common.DontSave");
