@@ -107,7 +107,18 @@
                             <HierarchicalDataTemplate ItemsSource="{Binding Children}">
                                 <StackPanel Orientation="Horizontal" ToolTip="{Binding ToolTip}">
                                     <TextBlock Margin="0,0,4,0" FontFamily="{StaticResource CodeFont}" Foreground="{Binding LabelBrush}" Text="{Binding LabelText}" />
-                                    <TextBlock FontFamily="{StaticResource CodeFont}" Foreground="{Binding NameBrush}" Text="{Binding Name}" />
+                                    <TextBlock FontFamily="{StaticResource CodeFont}" Text="{Binding Name}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasNameBrush}" Value="True">
+                                                        <Setter Property="Foreground" Value="{Binding NameBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </HierarchicalDataTemplate>
                         </TreeView.ItemTemplate>

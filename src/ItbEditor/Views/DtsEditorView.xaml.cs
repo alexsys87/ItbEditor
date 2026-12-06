@@ -58,6 +58,7 @@ public sealed class OutlineItem : INotifyPropertyChanged
     public string? ToolTip { get; init; }
     public Brush? LabelBrush { get; init; }
     public Brush? NameBrush { get; init; }
+    public bool HasNameBrush => NameBrush is not null;
     public OutlineItem? Parent { get; init; }
     public List<OutlineItem> Children { get; } = [];
 
